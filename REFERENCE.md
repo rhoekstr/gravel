@@ -770,8 +770,10 @@ Defined in `gravel/analysis/county_fragility.h`. Computes a composite fragility 
 composite_index = bridge_weight * normalized_bridge_density
                 + connectivity_weight * (1 - normalized_algebraic_connectivity)
                 + accessibility_weight * (1 - normalized_accessibility)
-                + fragility_weight * normalized_mean_fragility
+                + fragility_weight * mean over routes of (1 - 1 / (1 + bottleneck_ratio))
 ```
+
+A route scores 0.5 if any single road on it can close at no cost, and 1 if one closure severs it.
 
 All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 
@@ -797,7 +799,7 @@ All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 | `algebraic_connectivity` | `double` | Fiedler value of the subgraph. |
 | `kirchhoff_index_value` | `double` | Kirchhoff index of the subgraph. |
 | `accessibility` | `AccessibilityResult` | External accessibility analysis. |
-| `sampled_fragilities` | `vector<FragilityResult>` | Per-route fragility for sampled O-D pairs. |
+| `sampled_fragilities` | `vector<FragilityResult>` | Worst single closure for each sampled O-D pair: `primary_path` holds the two endpoints, and the one `edge_fragilities` entry names the road and its detour. |
 | `subgraph_nodes` | `uint32_t` | Node count of the extracted subgraph. |
 | `subgraph_edges` | `uint32_t` | Edge count of the extracted subgraph. |
 | `entry_point_count` | `uint32_t` | Number of entry/exit points to the subgraph. |
@@ -929,7 +931,7 @@ populated sectors.
 | Field | Type | Description |
 |-------|------|-------------|
 | `isolation_risk` | `double` | Peak isolation risk at maximum removal [0, 1]. |
-| `curve` | `vector<LocationKLevel>` | Degradation curve: curve[0] = max removal, curve[k_max] = restored. |
+| `curve` | `vector<LocationKLevel>` | Degradation curve: curve[0] = max removal, curve[k_max] = restored, for every strategy. |
 | `auc_normalized` | `double` | AUC of mean isolation risk, normalized by curve length. |
 | `baseline_isolation_risk` | `double` | Isolation risk with no edges removed (~0). |
 | `directional_coverage` | `double` | Fraction of sectors reachable at max removal [0, 1]. |
@@ -1734,6 +1736,12 @@ Defined in `gravel/analysis/county_fragility.h`. New fields on `CountyFragilityR
 
 These are computed from the `sampled_fragilities` vector and populated automatically by `county_fragility_index()`.
 
+For each route, every road on it is closed in turn (one at a time, with any `blocked_edges` closed throughout), and the bottleneck ratio is the longest detour divided by the intact length. Only roads inside the boundary are used for detours. A parallel road stays open when its twin closes.
+
+**Before 3.2 these were always 1.0** unless `blocked_edges` was set, because no road was actually closed.
+
+**Expect infinite values on real road networks.** A trip that starts or ends on a dead-end street has no way around that street. On three areas in Swain County, NC, 92-99% of routes between random intersections had such a road, so every percentile was infinite. The detours of the remaining routes are in `sampled_fragilities`.
+
 #### Interpretation Guide
 
 - **p50 near 1.0:** Most routes have good alternatives. The network is resilient for typical travel.
@@ -1933,10 +1941,7 @@ place, see `LocationFragilityConfig.node_weights`.
 | `node_weights` | `vector<double>` | empty | Per-node importance weights indexed by ORIGINAL graph node IDs (before subgraph extraction). Weights for nodes outside the polygon boundary are ignored. Same validity rules, with two positive weights needed inside the boundary. With a simplified `AnalysisContext`, contracted nodes pass their weight on (`carry_node_weights`). Progressive elimination samples its O-D pairs by `base_config.node_weights` too. Empty = uniform sampling. |
 
 **What the county weights change.** They decide which O-D pairs land in `sampled_fragilities` and hence
-the `fragility_p*` percentiles and the route-fragility part of `composite_index`. Those ratios compare
-distances with and without `blocked_edges`, so with nothing blocked every ratio is 1.0 and the weights
-(like the seed) leave the composite unchanged. They matter in `scenario_fragility`, in
-`progressive_fragility`, and whenever you set `blocked_edges` in C++.
+the `fragility_p*` percentiles and the route-fragility part of `composite_index`.
 
 #### Example
 
@@ -3562,7 +3567,7 @@ Needs pandas (`pip install gravel-fragility[interop]`), imported only when one o
 
 | Method | One row per | Columns |
 |--------|-------------|---------|
-| `LocationFragilityResult.to_frame()` | edges removed, `k` from 0 up (whichever way `curve` runs) | `k`, `mean_isolation_risk`, `std_isolation_risk`, `p50`, `p90`, `runs`, `removed_source`, `removed_target` |
+| `LocationFragilityResult.to_frame()` | edges removed, `k` from 0 up (the reverse of `curve`) | `k`, `mean_isolation_risk`, `std_isolation_risk`, `p50`, `p90`, `runs`, `removed_source`, `removed_target` |
 | `ProgressiveFragilityResult.to_frame()` | edges removed, `k` from 0 up | `k`, `mean_composite`, `std_composite`, `p25`, `p50`, `p75`, `p90`, `iqr`, `fraction_disconnected`, `removed_source`, `removed_target` |
 | `CountyFragilityResult.to_frame()` | result (a single row, to `pd.concat` across counties) | the scores, `fragility_p*`, `bridge_count`, `entry_point_count`, subgraph size |
 | `EdgeFragilityResult.to_frame(graph)` | directed edge | `source`, `target`, `weight`, `fragility_ratio`, `replacement_distance`, `is_bridge`, `stranded_count` |

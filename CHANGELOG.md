@@ -65,6 +65,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     whether you set it.
 
 ### Fixed
+- **County route fragility was always 1.0.** `county_fragility_index` never closed a road, so unless
+  `blocked_edges` was set every sampled ratio and `fragility_p*` was 1.0, and that part of
+  `composite_index` was a constant 0.5. It now closes each road on a sampled route in turn and reports the
+  worst detour, matching a brute-force check. **Every `composite_index` changes; recompute any you compare
+  with new ones.** On three areas of Swain County it rose by about 0.10.
+  - Routes with no way around now count, as infinite ratios. They were left out before, so cutting routes
+    could improve the score. Expect infinite percentiles on real roads: any trip from a dead-end street
+    has one.
+  - `ensemble_fragility` now measures real sampling variance instead of zero. `scenario_fragility`,
+    `weight_sensitivity` and `progressive_fragility` with `GREEDY_FRAGILITY` use the same score and change
+    too.
+  - `edge_fragilities` in `sampled_fragilities` names the road that does the damage, not the route's ends.
+  - It is also 4 to 5 times faster on those areas, with the spectral metrics skipped.
+- **`location_fragility` with `GREEDY_FRAGILITY` reported a risk of 0.** Its curve ran in the opposite
+  order from the other strategies, which swapped `isolation_risk` and `baseline_isolation_risk`. The curve
+  now runs from maximum removal to intact, as documented, and the intact risk is measured rather than
+  assumed to be 0. Results already computed can be repaired by swapping the two fields and reversing
+  `curve`. `auc_normalized` was right unless some compass sector is empty to begin with.
 - `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
   the filter may be any Python function of the edge index.
 - `ensemble_fragility` with `num_runs = 0` and `weight_sensitivity` with fewer than two `grid_points` read

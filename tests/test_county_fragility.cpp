@@ -4,8 +4,15 @@
 #include "gravel/analysis/progressive_fragility.h"
 #include "gravel/ch/contraction.h"
 #include "gravel/ch/shortcut_index.h"
+#include "gravel/core/dijkstra.h"
+#include "gravel/analysis/analysis_context.h"
+#include "gravel/analysis/scenario_fragility.h"
+#include "gravel/analysis/uncertainty.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <random>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -170,4 +177,217 @@ TEST_CASE("County fragility: greedy betweenness elimination stays exact unless t
     // Assigning the same number the default reads as is a choice, and is respected.
     cfg.base_config.betweenness_samples = 100;
     CHECK(progressive_fragility(g, ch, idx, cfg).removal_sequence != by_default);
+}
+
+// --- sampled route fragility: the worst detour if any one road closes ---
+
+namespace {
+
+constexpr double kInf = std::numeric_limits<double>::infinity();
+
+ArrayGraph graph_from_edges(const std::vector<Coord>& coords, std::vector<Edge> edges) {
+    std::stable_sort(edges.begin(), edges.end(),
+                     [](const Edge& a, const Edge& b) { return a.source < b.source; });
+    std::vector<uint32_t> offsets(coords.size() + 1, 0);
+    std::vector<NodeID> targets;
+    std::vector<Weight> weights;
+    for (const auto& e : edges) {
+        ++offsets[e.source + 1];
+        targets.push_back(e.target);
+        weights.push_back(e.weight);
+    }
+    for (std::size_t i = 1; i < offsets.size(); ++i) offsets[i] += offsets[i - 1];
+    return ArrayGraph(std::move(offsets), std::move(targets), std::move(weights),
+                      std::vector<Coord>(coords));
+}
+
+std::vector<Edge> edges_of(const ArrayGraph& g) {
+    std::vector<Edge> out;
+    for (NodeID u = 0; u < g.node_count(); ++u) {
+        const auto t = g.outgoing_targets(u);
+        const auto w = g.outgoing_weights(u);
+        for (std::size_t i = 0; i < t.size(); ++i) out.push_back({u, t[i], w[i]});
+    }
+    return out;
+}
+
+Polygon around_everything() {
+    Polygon p;
+    p.vertices = {{34.0, -84.0}, {34.0, -82.0}, {36.0, -82.0}, {36.0, -84.0}, {34.0, -84.0}};
+    return p;
+}
+
+CountyFragilityConfig routes_only(uint32_t samples) {
+    CountyFragilityConfig cc;
+    cc.boundary = around_everything();
+    cc.od_sample_count = samples;
+    cc.betweenness_samples = 2;
+    cc.skip_spectral = true;
+    return cc;
+}
+
+// Sparse random roads: two-way streets, one-way streets, parallel roads and dead ends.
+ArrayGraph random_roads(uint64_t seed, NodeID n) {
+    std::mt19937_64 rng(seed);
+    std::uniform_int_distribution<NodeID> node(0, n - 1);
+    std::uniform_real_distribution<double> length(1.0, 9.0), chance(0.0, 1.0);
+    std::vector<Coord> coords;
+    for (NodeID v = 0; v < n; ++v) coords.push_back({35.0 + 0.001 * v, -83.0 + 0.001 * (v % 7)});
+    std::vector<Edge> edges;
+    const auto road = [&](NodeID u, NodeID v) {
+        const double w = length(rng);
+        edges.push_back({u, v, w});
+        if (chance(rng) < 0.8) edges.push_back({v, u, w});
+    };
+    for (NodeID v = 1; v < n; ++v) road(std::uniform_int_distribution<NodeID>(0, v - 1)(rng), v);
+    for (NodeID i = 0; i < n; ++i) {
+        const NodeID u = node(rng), v = node(rng);
+        if (u == v) continue;
+        road(u, v);
+        if (chance(rng) < 0.2) road(u, v);
+    }
+    return graph_from_edges(coords, edges);
+}
+
+// Brute force: close every directed edge in turn and rerun Dijkstra. Closing a road the route does not
+// use cannot lengthen it, so the maximum over all edges is the maximum over the route.
+double worst_ratio(const std::vector<Coord>& coords, const std::vector<Edge>& all,
+                   const std::vector<std::pair<NodeID, NodeID>>& blocked, NodeID s, NodeID t) {
+    const auto dist = [&](const std::vector<Edge>& edges) {
+        return dijkstra(graph_from_edges(coords, edges), s).distances[t];
+    };
+    const double intact = dist(all);
+    std::vector<Edge> open;
+    for (const auto& e : all) {
+        const bool shut = std::any_of(blocked.begin(), blocked.end(), [&](const auto& b) {
+            return (b.first == e.source && b.second == e.target) ||
+                   (b.first == e.target && b.second == e.source);
+        });
+        if (!shut) open.push_back(e);
+    }
+    double worst = dist(open);
+    for (std::size_t i = 0; i < open.size(); ++i) {
+        auto fewer = open;
+        fewer.erase(fewer.begin() + static_cast<std::ptrdiff_t>(i));
+        worst = std::max(worst, dist(fewer));
+    }
+    return worst >= INF_WEIGHT ? kInf : worst / intact;
+}
+
+}  // namespace
+
+TEST_CASE("County routes: bottleneck matches brute force", "[county_fragility]") {
+    std::size_t finite = 0, infinite = 0, stretched = 0;
+    for (uint64_t seed = 1; seed <= 12; ++seed) {
+        const auto g = random_roads(seed, 24);
+        const auto all = edges_of(g);
+        const auto ch = build_ch(g);
+        const ShortcutIndex idx(ch);
+        for (const bool with_blocked : {false, true}) {
+            auto cc = routes_only(25);
+            cc.seed = seed;
+            if (with_blocked) {
+                cc.blocked_edges = {{all[3].source, all[3].target},
+                                    {all[20].source, all[20].target}};
+            }
+            const auto r = county_fragility_index(g, ch, idx, cc);
+            for (const auto& f : r.sampled_fragilities) {
+                if (!f.valid()) continue;
+                const NodeID s = f.primary_path.front(), t = f.primary_path.back();
+                const double want = worst_ratio(g.raw_coords(), all, cc.blocked_edges, s, t);
+                const double got = f.bottleneck().fragility_ratio;
+                INFO("seed " << seed << " blocked " << with_blocked << " route " << s << "->" << t);
+                if (std::isinf(want)) {
+                    CHECK(std::isinf(got));
+                    ++infinite;
+                } else {
+                    CHECK_THAT(got, Catch::Matchers::WithinRel(want, 1e-9));
+                    ++finite;
+                    if (want > 1.0 + 1e-9) ++stretched;
+                }
+            }
+        }
+    }
+    // The comparison is only worth something if it saw every kind of route.
+    CHECK(stretched > 50);
+    CHECK(infinite > 50);
+    CHECK(finite >= stretched);
+}
+
+TEST_CASE("County routes: names the road whose closure hurts most", "[county_fragility]") {
+    // A ring 0-1-2-3 with short sides, except that 3-0 is long.
+    std::vector<Coord> coords = {{35.0, -83.0}, {35.0, -82.99}, {35.01, -82.99}, {35.01, -83.0}};
+    std::vector<Edge> edges;
+    const auto two_way = [&](NodeID u, NodeID v, double w) {
+        edges.push_back({u, v, w});
+        edges.push_back({v, u, w});
+    };
+    two_way(0, 1, 1.0);
+    two_way(1, 2, 1.0);
+    two_way(2, 3, 1.0);
+    two_way(3, 0, 10.0);
+    const auto g = graph_from_edges(coords, edges);
+    const auto ch = build_ch(g);
+    const ShortcutIndex idx(ch);
+    auto cc = routes_only(200);
+    cc.node_weights = {1, 1, 0, 0};
+    const auto r = county_fragility_index(g, ch, idx, cc);
+    REQUIRE_FALSE(r.sampled_fragilities.empty());
+    for (const auto& f : r.sampled_fragilities) {  // 0 to 1: length 1, detour 1 + 1 + 10
+        const auto& b = f.bottleneck();
+        CHECK_THAT(b.fragility_ratio, Catch::Matchers::WithinAbs(12.0, 1e-12));
+        CHECK_THAT(b.replacement_distance, Catch::Matchers::WithinAbs(12.0, 1e-12));
+        CHECK(std::set<NodeID>{b.source, b.target} == std::set<NodeID>{0, 1});
+    }
+    CHECK_THAT(r.fragility_p50, Catch::Matchers::WithinAbs(12.0, 1e-12));
+
+    // A second road alongside 0-1 takes over when the first closes.
+    two_way(0, 1, 1.5);
+    const auto doubled = graph_from_edges(coords, edges);
+    const auto ch2 = build_ch(doubled);
+    CHECK_THAT(county_fragility_index(doubled, ch2, ShortcutIndex(ch2), cc).fragility_p50,
+               Catch::Matchers::WithinAbs(1.5, 1e-12));
+}
+
+TEST_CASE("County routes: a route with no way around counts, and closures never help",
+          "[county_fragility]") {
+    const auto grid = make_coord_grid(6, 6);
+    std::vector<Edge> chain;
+    for (NodeID v = 0; v + 1 < 36; ++v) {
+        chain.push_back({v, v + 1, 1.0});
+        chain.push_back({v + 1, v, 1.0});
+    }
+    const auto line = graph_from_edges(grid.raw_coords(), chain);
+    // Only the route part of the composite, so the bridge count cannot account for the difference.
+    auto cc = routes_only(40);
+    cc.weights = {0.0, 0.0, 0.0, 1.0};
+    const auto ch_g = build_ch(grid), ch_l = build_ch(line);
+    const ShortcutIndex idx_g(ch_g), idx_l(ch_l);
+    const auto g = county_fragility_index(grid, ch_g, idx_g, cc);
+    const auto l = county_fragility_index(line, ch_l, idx_l, cc);
+    CHECK(std::isinf(l.fragility_p50));
+    CHECK_THAT(l.composite_index, Catch::Matchers::WithinAbs(1.0, 1e-12));
+    CHECK(std::isfinite(g.fragility_p50));
+    CHECK(g.composite_index < l.composite_index);
+    CHECK(g.composite_index >= 0.5);
+
+    // Cutting the grid in two severs routes; that must raise the score, not drop them from it.
+    double last = g.composite_index;
+    for (NodeID c = 0; c < 6; ++c) {
+        cc.blocked_edges.push_back({12 + c, 18 + c});
+        const double now = county_fragility_index(grid, ch_g, idx_g, cc).composite_index;
+        CHECK(now >= last - 1e-12);
+        last = now;
+    }
+    CHECK(last > g.composite_index + 0.1);
+}
+
+TEST_CASE("County routes: the sample now varies, so ensembles can measure it", "[county_fragility]") {
+    const auto g = random_roads(5, 60);
+    const auto ch = build_ch(g);
+    EnsembleConfig ec;
+    ec.base_config = routes_only(20);
+    ec.num_runs = 8;
+    const auto r = ensemble_fragility(g, ch, ShortcutIndex(ch), ec);
+    CHECK(r.std_composite > 1e-4);  // well above rounding noise
 }
