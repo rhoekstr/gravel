@@ -119,6 +119,7 @@ def edge_probabilities(
     default_probability: float | None = None,
     rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
+    elevated=None,
 ):
     """Per-edge closure probability from an NFHL flood-zone ``GeoDataFrame``.
 
@@ -130,7 +131,10 @@ def edge_probabilities(
 
     An edge counts when any part of it touches a polygon, along its real shape if
     ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is given. This is a
-    plan-view test, so bridges over a zone are flagged too.
+    plan-view test, so bridges over a zone are flagged too, which can dominate the
+    result. To keep them open, pass ``elevated``: one bool per edge from
+    :func:`gravel.datasets.osm.elevated_edges`, or ``geometry.elevated`` on a simplified
+    graph. That assumes every bridge deck stays above the water.
     ``rule=gravel.HazardRule.BOTH_ENDPOINTS`` counts only edges with both ends inside.
     """
     table = zone_probabilities if zone_probabilities is not None else EVENT_CLOSURE
@@ -140,5 +144,5 @@ def edge_probabilities(
         graph, footprint,
         code_field=zone_field, code_probabilities=table,
         baseline=baseline, default_probability=default_probability,
-        rule=rule, geometry=geometry,
+        rule=rule, geometry=geometry, elevated=elevated,
     )

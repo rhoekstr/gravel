@@ -8,10 +8,9 @@ hazard-agnostic (probabilities enter the kernel as a plain array) — and the
 spatial predicate reuses the tested :func:`gravel.edges_in_polygon`.
 
 Caveats (disclosed): an edge is "in" a zone when any part of it touches the zone.
-This is a plan-view test, so it also flags a bridge that spans a flood zone although
-its deck may stay dry — decide how to treat bridges, e.g. by lowering the probability
-of edges whose OSM ``bridge`` tag is set. Polygon holes are ignored (slightly
-over-inclusive).
+This is a plan-view test, so it also flags a bridge that spans a flood zone unless
+``elevated`` marks it as one the water passes under. Polygon holes are ignored
+(slightly over-inclusive).
 """
 
 from __future__ import annotations
@@ -36,6 +35,7 @@ def hazard_edge_probabilities(
     baseline: float = 0.0,
     rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
+    elevated=None,
 ) -> np.ndarray:
     """Per-edge failure probability from ``(gravel.Polygon, probability)`` zones.
 
@@ -44,13 +44,18 @@ def hazard_edge_probabilities(
     The default rule flags every edge that touches the zone, using the real road
     shapes when a ``geometry`` (:class:`gravel.EdgeGeometry` aligned with ``graph``,
     e.g. ``simplify_graph(...).edge_geometry``) is given and straight segments
-    otherwise. It flags bridges over a flood zone too, although the deck may stay
-    dry. ``HazardRule.BOTH_ENDPOINTS`` needs both ends inside. Returns a float64 array in CSR edge order, ready for
+    otherwise. ``HazardRule.BOTH_ENDPOINTS`` needs both ends inside.
+
+    ``elevated`` marks roads the hazard passes under, such as road bridges in a flood;
+    they stay at ``baseline``. Pass one bool per edge
+    (:func:`gravel.datasets.osm.elevated_edges`), or ``geometry.elevated`` on a graph
+    simplified with ``SimplificationConfig.elevated_edges``, where one edge can be part
+    bridge and part ordinary road. Returns a float64 array in CSR edge order, ready for
     :func:`gravel.stochastic_fragility`.
     """
     return np.asarray(
         _gravel.hazard_edge_probabilities(
-            graph, list(zones), float(baseline), rule, geometry
+            graph, list(zones), float(baseline), rule, geometry, elevated
         ),
         dtype=np.float64,
     )
@@ -78,6 +83,7 @@ def edge_probabilities_from_frame(
     default_probability: float | None = None,
     rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
+    elevated=None,
 ) -> np.ndarray:
     """Per-edge failure probability from a hazard ``GeoDataFrame``.
 
@@ -85,8 +91,8 @@ def edge_probabilities_from_frame(
     ``code_probabilities`` (severity/zone code -> probability in ``[0, 1]``), and
     marks the edges inside it. Shared by every hazard dataset's
     ``edge_probabilities``. Polygons whose code is absent from the table take
-    ``default_probability`` (``None`` skips them). ``rule`` and ``geometry`` are as
-    in :func:`hazard_edge_probabilities`. Requires geopandas.
+    ``default_probability`` (``None`` skips them). ``rule``, ``geometry`` and
+    ``elevated`` are as in :func:`hazard_edge_probabilities`. Requires geopandas.
     """
     try:
         import geopandas  # noqa: F401
@@ -110,5 +116,5 @@ def edge_probabilities_from_frame(
         for ring in rings_from_geometry(geom):
             zones.append((ring, float(prob)))
     return hazard_edge_probabilities(
-        graph, zones, baseline=baseline, rule=rule, geometry=geometry
+        graph, zones, baseline=baseline, rule=rule, geometry=geometry, elevated=elevated
     )

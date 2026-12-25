@@ -173,3 +173,94 @@ def test_matches_shapely_on_swain_county():
         zones = [strip() for _ in range(15)]
         zones += [_star(nodes[rng.integers(len(nodes))], 0.02, 500, rng) for _ in range(5)]
         _check_against_shapely(graph, geometry, zones)
+
+
+# --- Elevated roads (road bridges) -------------------------------------------------------------
+
+
+def test_elevated_edges_stay_at_baseline():
+    g, strip = _crossing_case()
+    zones = [(_polygon(strip), 0.6)]
+    assert hazard_edge_probabilities(g, zones, elevated=[True, False]).tolist() == [0.0, 0.6]
+    assert hazard_edge_probabilities(g, zones, baseline=0.1, elevated=np.ones(2)).tolist() == [0.1, 0.1]
+    assert gravel.edges_in_polygon(g, zones[0][0], elevated=[True, False]) == [(1, 0)]
+    with pytest.raises(ValueError, match="one flag per graph edge"):
+        hazard_edge_probabilities(g, zones, elevated=[True] * 3)
+    # Geometry built without elevated_edges has no flags; that must not pass as "no bridges".
+    plain = gravel.simplify_graph(g).edge_geometry
+    assert plain.elevated.size == 0
+    with pytest.raises(ValueError, match="elevated flags are empty"):
+        hazard_edge_probabilities(g, zones, elevated=plain.elevated)
+
+
+def test_configs_take_elevated_flags():
+    for cfg, name in ((gravel.SimplificationConfig(), "elevated_edges"),
+                      (gravel.ScenarioConfig(), "elevated")):
+        assert getattr(cfg, name).size == 0
+        setattr(cfg, name, np.array([True, False]))
+        assert getattr(cfg, name).tolist() == [True, False]
+        setattr(cfg, name, None)
+        assert getattr(cfg, name).size == 0
+
+
+def test_osm_bridge_tags():
+    class Tags(dict):
+        def get(self, key):
+            return super().get(key, [])
+
+    bridge = ["", "yes", "no", "viaduct", "low_water_crossing"]
+    flags = gravel.datasets.osm.elevated_edges(Tags(highway=["primary"] * 5, bridge=bridge))
+    assert flags.tolist() == [False, True, False, True, False]
+    assert gravel.datasets.osm.elevated_edges(Tags(highway=["primary"] * 3)).tolist() == [False] * 3
+
+
+@requires_geopandas
+def test_flood_zones_accept_elevated():
+    import geopandas as gpd
+    from shapely.geometry import Polygon
+
+    g, strip = _crossing_case()
+    shape = Polygon([(lon, lat) for lat, lon in strip])
+    flood = gpd.GeoDataFrame({"FLD_ZONE": ["AE"]}, geometry=[shape], crs="EPSG:4326")
+    p = nfhl.edge_probabilities(g, flood, elevated=[False, True])
+    assert p[0] > 0 and p[1] == 0
+
+
+@pytest.mark.skipif(not (gravel.HAS_OSM and SWAIN.exists()), reason="needs OSM + Swain extract")
+def test_simplified_bridges_match_the_full_graph_on_swain_county():
+    """A merged edge closes exactly when one of its pieces closes on the full graph."""
+    g, md = gravel.datasets.osm.load_with_metadata(str(SWAIN))
+    bridge = gravel.datasets.osm.elevated_edges(md)
+    assert 0 < bridge.sum() < len(bridge)
+    cfg = gravel.SimplificationConfig()
+    cfg.estimate_degradation = False
+    cfg.elevated_edges = bridge
+    s = gravel.simplify_graph(g, config=cfg)
+    geom = s.edge_geometry
+
+    # Boxes about 60 m wide around the middle of 150 bridges, plus 50 larger ones.
+    src, tgt, _ = g.to_coo()
+    xy = g.node_coordinates()
+    middle = (xy[src] + xy[tgt]) / 2
+    rng = np.random.default_rng(7)
+    centers = np.r_[rng.choice(middle[bridge], 150), rng.choice(middle, 50)]
+    sizes = np.r_[np.full(150, 0.0003), np.full(50, 0.005)]
+    zones = [
+        (_polygon([(a - r, b - r), (a - r, b + r), (a + r, b + r), (a + r, b - r)]), 1.0)
+        for (a, b), r in zip(centers, sizes, strict=True)
+    ]
+    full = hazard_edge_probabilities(g, zones, elevated=bridge)
+    piece = {}
+    for a, b, p in zip(xy[src].tolist(), xy[tgt].tolist(), full.tolist(), strict=True):
+        piece.setdefault((*a, *b), set()).add(p)
+    assert all(len(v) == 1 for v in piece.values())  # no two parallel roads disagree here
+
+    offsets, points = geom.offsets.astype(int), geom.points.tolist()
+    expected = [
+        max(next(iter(piece[(*points[i], *points[i + 1])])) for i in range(lo, hi - 1))
+        for lo, hi in zip(offsets[:-1], offsets[1:], strict=True)
+    ]
+    got = hazard_edge_probabilities(s.graph, zones, geometry=geom, elevated=geom.elevated)
+    np.testing.assert_array_equal(got, expected)
+    closed = hazard_edge_probabilities(s.graph, zones, geometry=geom).sum()
+    assert 0 < got.sum() < closed  # the flags matter in this case

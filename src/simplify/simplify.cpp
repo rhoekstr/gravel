@@ -1,7 +1,9 @@
 #include "gravel/simplify/simplify.h"
 #include "gravel/simplify/bridges.h"
 #include <unordered_set>
+#include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 #include <unordered_map>
 #include <vector>
@@ -51,6 +53,20 @@ SimplificationResult simplify_graph(
     result.original_nodes = graph.node_count();
     result.original_edges = graph.edge_count();
 
+    if (!config.elevated_edges.empty()) {
+        if (config.elevated_edges.size() != graph.edge_count()) {
+            throw std::invalid_argument("elevated_edges must have one flag per graph edge (CSR order)");
+        }
+        if (!config.contract_degree2 || !config.emit_geometry || graph.raw_coords().empty() ||
+            (ch && config.ch_level_keep_fraction < 1.0)) {
+            throw std::invalid_argument(
+                "elevated_edges needs contract_degree2, emit_geometry, node coordinates and no "
+                "CH-level pruning");
+        }
+    }
+    // One flag per edge of `current`; empty when elevation is not tracked.
+    std::vector<uint8_t> elevated = std::move(config.elevated_edges);
+
     // Detect bridges if needed for any stage
     std::unordered_set<NodeID> bridge_endpoints;
     if (config.preserve_bridges) {
@@ -82,7 +98,14 @@ SimplificationResult simplify_graph(
 
     // --- Stage 1: Edge category filtering (runs on original CSR indices) ---
     if (config.edge_filter) {
-        auto stage = filter_edges(*current, config.edge_filter);
+        // filter_edges asks about each edge once, in CSR order, and keeps that order.
+        std::vector<uint8_t> kept_elevated;
+        auto stage = filter_edges(*current, [&](uint32_t e) {
+            const bool keep = config.edge_filter(e);
+            if (keep && !elevated.empty()) kept_elevated.push_back(elevated[e]);
+            return keep;
+        });
+        elevated = std::move(kept_elevated);
 
         DegradationReport::StageReport sr;
         sr.stage_name = "edge_category_filter";
@@ -114,7 +137,7 @@ SimplificationResult simplify_graph(
         }
 
         auto stage = contract_degree2(*current, current_bridge_eps, {},
-                                      config.emit_geometry);
+                                      config.emit_geometry, elevated);
 
         if (config.emit_geometry) {
             pipeline_geometry = std::move(stage.edge_geometry);

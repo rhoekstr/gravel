@@ -78,6 +78,32 @@
 namespace py = pybind11;
 using namespace gravel;
 
+namespace {
+
+// Elevated-road flags from Python: None = not given. An empty array is an error, not "none", since
+// it usually comes from an EdgeGeometry that was built without elevated_edges.
+std::vector<uint8_t> elevated_flags(
+    const std::optional<py::array_t<bool, py::array::c_style | py::array::forcecast>>& flags) {
+    if (!flags) return {};
+    if (flags->ndim() != 1) throw py::value_error("elevated flags must be a 1-D array");
+    if (flags->size() == 0) {
+        throw py::value_error(
+            "elevated flags are empty; pass None for no flags. EdgeGeometry.elevated is filled only "
+            "when SimplificationConfig.elevated_edges was set");
+    }
+    return {flags->data(), flags->data() + flags->size()};
+}
+
+py::array_t<bool> flags_to_numpy(const std::vector<uint8_t>& flags) {
+    py::array_t<bool> out(static_cast<py::ssize_t>(flags.size()));
+    std::transform(flags.begin(), flags.end(), out.mutable_data(), [](uint8_t f) { return f != 0; });
+    return out;
+}
+
+using OptionalFlags = std::optional<py::array_t<bool, py::array::c_style | py::array::forcecast>>;
+
+}  // namespace
+
 PYBIND11_MODULE(_gravel, m) {
     m.doc() = "Gravel: Graph Routing and Vulnerability Analysis Library";
 
@@ -1023,6 +1049,9 @@ PYBIND11_MODULE(_gravel, m) {
             for (py::ssize_t i = 0; i < npts; ++i) { a(i, 0) = g.points[i].lat; a(i, 1) = g.points[i].lon; }
             return arr;
         }, "All polyline vertices as an (M, 2) array of [lat, lon].")
+        .def_property_readonly("elevated", [](const EdgeGeometry& g) { return flags_to_numpy(g.elevated); },
+            "One bool per point: True if the road from it to the next point is elevated (a road "
+            "bridge). Empty unless SimplificationConfig.elevated_edges was set.")
         .def_property_readonly("edge_count", [](const EdgeGeometry& g) { return g.edge_count(); })
         .def_property_readonly("empty", [](const EdgeGeometry& g) { return g.empty(); })
         .def("__len__", [](const EdgeGeometry& g) { return g.edge_count(); })
@@ -1044,7 +1073,12 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("estimate_degradation", &SimplificationConfig::estimate_degradation)
         .def_readwrite("degradation_samples", &SimplificationConfig::degradation_samples)
         .def_readwrite("seed", &SimplificationConfig::seed)
-        .def_readwrite("emit_geometry", &SimplificationConfig::emit_geometry);
+        .def_readwrite("emit_geometry", &SimplificationConfig::emit_geometry)
+        .def_property("elevated_edges",
+            [](const SimplificationConfig& c) { return flags_to_numpy(c.elevated_edges); },
+            [](SimplificationConfig& c, const OptionalFlags& f) { c.elevated_edges = elevated_flags(f); },
+            "Optional bool per edge of the original graph, True on road bridges (see "
+            "datasets.osm.elevated_edges). Carried into edge_geometry.elevated. None clears it.");
 
     py::class_<SimplificationResult>(m, "SimplificationResult")
         .def_readonly("graph", &SimplificationResult::graph)
@@ -1120,7 +1154,7 @@ PYBIND11_MODULE(_gravel, m) {
 
     py::enum_<HazardRule>(m, "HazardRule",
         "When an edge counts as inside a hazard zone. INTERSECTS is a plan-view test: a bridge "
-        "spanning a flood zone is flagged although its deck may stay dry.")
+        "spanning a flood zone is flagged unless `elevated` flags say otherwise.")
         .value("BOTH_ENDPOINTS", HazardRule::BOTH_ENDPOINTS,
                "Both endpoints lie inside the zone; misses edges that cross it.")
         .value("INTERSECTS", HazardRule::INTERSECTS,
@@ -1134,7 +1168,12 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("hazard_rule", &ScenarioConfig::hazard_rule,
                        "Which edges hazard_footprint blocks (HazardRule; default INTERSECTS).")
         .def_readwrite("edge_geometry", &ScenarioConfig::edge_geometry,
-                       "Optional EdgeGeometry (copied) used by HazardRule.INTERSECTS.");
+                       "Optional EdgeGeometry (copied) used by HazardRule.INTERSECTS.")
+        .def_property("elevated",
+            [](const ScenarioConfig& c) { return flags_to_numpy(c.elevated); },
+            [](ScenarioConfig& c, const OptionalFlags& f) { c.elevated = elevated_flags(f); },
+            "Optional bool per edge, or per point of edge_geometry: roads hazard_footprint passes "
+            "under and never blocks. None clears it.");
 
     py::class_<ScenarioResult>(m, "ScenarioResult")
         .def_readonly("baseline", &ScenarioResult::baseline)
@@ -1149,28 +1188,38 @@ PYBIND11_MODULE(_gravel, m) {
           "Compare baseline vs scenario fragility with blocked edges",
           py::call_guard<py::gil_scoped_release>());
 
-    m.def("edges_in_polygon", &edges_in_polygon,
+    m.def("edges_in_polygon",
+          [](const ArrayGraph& graph, const Polygon& polygon, HazardRule rule,
+             const EdgeGeometry* geometry, const OptionalFlags& elevated) {
+              const auto flags = elevated_flags(elevated);
+              py::gil_scoped_release release;
+              return edges_in_polygon(graph, polygon, rule, geometry, flags);
+          },
           py::arg("graph"), py::arg("polygon"),
           py::arg("rule") = HazardRule::INTERSECTS, py::arg("geometry") = nullptr,
+          py::arg("elevated") = py::none(),
           "Graph edges inside a polygon as (u, v) pairs, for hazard footprint conversion. `rule` "
           "decides what counts as inside; `geometry` (an EdgeGeometry aligned with the graph) "
-          "supplies real road shapes for HazardRule.INTERSECTS.",
-          py::call_guard<py::gil_scoped_release>());
+          "supplies real road shapes for HazardRule.INTERSECTS. `elevated` flags roads the hazard "
+          "passes under (one bool per edge, or per point of `geometry`), which are never inside.");
 
     m.def("hazard_edge_probabilities",
           [](const ArrayGraph& graph, const std::vector<std::pair<Polygon, double>>& zones,
-             double baseline, HazardRule rule, const EdgeGeometry* geometry) {
+             double baseline, HazardRule rule, const EdgeGeometry* geometry,
+             const OptionalFlags& elevated) {
+              const auto flags = elevated_flags(elevated);
               std::vector<double> out;
               {
                   py::gil_scoped_release release;
-                  out = hazard_edge_probabilities(graph, zones, baseline, rule, geometry);
+                  out = hazard_edge_probabilities(graph, zones, baseline, rule, geometry, flags);
               }
               return py::array_t<double>(static_cast<py::ssize_t>(out.size()), out.data());
           },
           py::arg("graph"), py::arg("zones"), py::arg("baseline") = 0.0,
           py::arg("rule") = HazardRule::INTERSECTS, py::arg("geometry") = nullptr,
+          py::arg("elevated") = py::none(),
           "Per-edge failure probability (CSR order) from (polygon, prob) zones; max wins where "
-          "zones overlap. `rule` and `geometry` as in edges_in_polygon.");
+          "zones overlap. `rule`, `geometry` and `elevated` as in edges_in_polygon.");
 
     // --- Stochastic fragility (Monte Carlo over per-edge failure probabilities) ---
     py::enum_<StochasticTarget>(m, "StochasticTarget")

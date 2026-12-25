@@ -159,15 +159,74 @@ private:
     std::vector<Box> boxes_;
 };
 
+// Which parts of each edge a hazard can reach: everything except the parts flagged as elevated.
+class Ground {
+public:
+    Ground(const ArrayGraph& graph, const EdgeGeometry* geometry, std::span<const uint8_t> elevated) {
+        if (elevated.empty()) return;
+        const auto m = static_cast<uint32_t>(graph.raw_targets().size());
+        if (elevated.size() == m) {
+            spared_.assign(elevated.begin(), elevated.end());
+            return;
+        }
+        if (!geometry || geometry->edge_count() != m || elevated.size() != geometry->points.size()) {
+            throw std::invalid_argument(
+                "elevated must have one flag per graph edge (CSR order) or one per point of the "
+                "edge geometry");
+        }
+        geometry_ = geometry;
+        flags_ = elevated;
+        spared_.resize(m);
+        for (uint32_t e = 0; e < m; ++e) {
+            const auto f = flags_for(e);  // one per piece of road
+            spared_[e] = !f.empty() && std::ranges::all_of(f, [](uint8_t x) { return x != 0; });
+        }
+    }
+
+    // True if the whole edge is elevated.
+    bool spared(uint32_t e) const { return !spared_.empty() && spared_[e] != 0; }
+
+    // True if a part of edge `e` that is not elevated touches the ring. `line` is its polyline.
+    bool touches(const RingIndex& ring, uint32_t e, std::span<const Coord> line) const {
+        if (spared(e)) return false;
+        const auto f = geometry_ ? flags_for(e) : std::span<const uint8_t>{};
+        if (f.empty()) return ring.touches(line);
+        for (std::size_t i = 0; i < f.size();) {
+            if (f[i]) {
+                ++i;
+                continue;
+            }
+            std::size_t end = i;
+            while (end < f.size() && !f[end]) ++end;
+            if (ring.touches(line.subspan(i, end - i + 1))) return true;
+            i = end;
+        }
+        return false;
+    }
+
+private:
+    const EdgeGeometry* geometry_ = nullptr;  // set only for per-point flags
+    std::span<const uint8_t> flags_;
+    std::vector<uint8_t> spared_;
+
+    // One flag per piece of edge `e`'s polyline (its last point starts no piece).
+    std::span<const uint8_t> flags_for(uint32_t e) const {
+        const uint32_t begin = geometry_->offsets[e], end = geometry_->offsets[e + 1];
+        return end - begin < 2 ? std::span<const uint8_t>{} : flags_.subspan(begin, end - begin - 1);
+    }
+};
+
 }  // namespace
 
 std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     const ArrayGraph& graph,
     const Polygon& polygon,
     HazardRule rule,
-    const EdgeGeometry* geometry) {
+    const EdgeGeometry* geometry,
+    std::span<const uint8_t> elevated) {
 
     std::vector<std::pair<NodeID, NodeID>> result;
+    const Ground ground(graph, geometry, elevated);
     if (rule == HazardRule::INTERSECTS) {
         const EdgeLines lines(graph, geometry);
         const RingIndex ring(polygon.vertices);
@@ -175,7 +234,7 @@ std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
         const auto& targets = graph.raw_targets();
         for (NodeID u = 0; u < graph.node_count(); ++u) {
             for (uint32_t e = offsets[u]; e < offsets[u + 1]; ++e) {
-                if (ring.box().overlaps(lines.box(e)) && ring.touches(lines.line(e))) {
+                if (ring.box().overlaps(lines.box(e)) && ground.touches(ring, e, lines.line(e))) {
                     result.push_back({u, targets[e]});
                 }
             }
@@ -197,10 +256,10 @@ std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     // Collect edges where both endpoints are inside
     for (NodeID u = 0; u < n; ++u) {
         if (!inside[u]) continue;
-        auto targets = graph.outgoing_targets(u);
-        for (NodeID v : targets) {
-            if (inside[v]) {
-                result.push_back({u, v});
+        const auto& targets = graph.raw_targets();
+        for (uint32_t e = graph.raw_offsets()[u]; e < graph.raw_offsets()[u + 1]; ++e) {
+            if (inside[targets[e]] && !ground.spared(e)) {
+                result.push_back({u, targets[e]});
             }
         }
     }
@@ -220,7 +279,7 @@ ScenarioResult scenario_fragility(
     auto blocked = config.blocked_edges;
     if (blocked.empty() && !config.hazard_footprint.vertices.empty()) {
         blocked = edges_in_polygon(graph, config.hazard_footprint, config.hazard_rule,
-                                   &config.edge_geometry);
+                                   &config.edge_geometry, config.elevated);
     }
     result.edges_blocked = static_cast<uint32_t>(blocked.size());
 
@@ -264,12 +323,14 @@ std::vector<double> hazard_edge_probabilities(
     const std::vector<std::pair<Polygon, double>>& zones,
     double baseline,
     HazardRule rule,
-    const EdgeGeometry* geometry) {
+    const EdgeGeometry* geometry,
+    std::span<const uint8_t> elevated) {
     const uint32_t n = graph.node_count();
     const auto& offsets = graph.raw_offsets();
     const auto& targets = graph.raw_targets();
     const uint32_t m = static_cast<uint32_t>(targets.size());
     std::vector<double> probs(m, baseline);
+    const Ground ground(graph, geometry, elevated);
 
     if (rule == HazardRule::INTERSECTS) {
         const EdgeLines lines(graph, geometry);
@@ -277,7 +338,7 @@ std::vector<double> hazard_edge_probabilities(
             const RingIndex ring(polygon.vertices);
             for (uint32_t e = 0; e < m; ++e) {
                 if (prob > probs[e] && ring.box().overlaps(lines.box(e)) &&
-                    ring.touches(lines.line(e))) {
+                    ground.touches(ring, e, lines.line(e))) {
                     probs[e] = prob;
                 }
             }
@@ -316,7 +377,8 @@ std::vector<double> hazard_edge_probabilities(
             return r;
         };
         for (uint32_t e = 0; e < m; ++e) {
-            if (prob > probs[e] && node_inside(src[e]) && node_inside(targets[e])) {
+            if (prob > probs[e] && !ground.spared(e) && node_inside(src[e]) &&
+                node_inside(targets[e])) {
                 probs[e] = prob;
             }
         }

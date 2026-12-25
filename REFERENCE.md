@@ -1065,6 +1065,7 @@ Removes structurally unimportant nodes based on contraction hierarchy levels. Br
 | `degradation_samples` | `uint32_t` | `1000` | O-D pairs for degradation estimation. |
 | `seed` | `uint64_t` | `42` | Random seed. |
 | `emit_geometry` | `bool` | `true` | Record each merged edge's road shape in `SimplificationResult::edge_geometry` (§35). Skipped without coordinates, and left empty if CH-level pruning runs. |
+| `elevated_edges` | `vector<uint8_t>` | empty | One flag per original edge, nonzero on road bridges. Carried into `edge_geometry.elevated` so hazard zones can spare the bridge part of a merged road (§17.6). Needs degree-2 contraction, `emit_geometry`, coordinates and no CH-level pruning; throws `std::invalid_argument` otherwise. |
 
 **Stage execution order:** edge filtering -> degree-2 contraction -> CH-level pruning.
 
@@ -2029,6 +2030,7 @@ Defined in `gravel/analysis/scenario_fragility.h`.
 | `hazard_footprint` | `Polygon` | empty | Alternative: provide a hazard polygon and auto-detect blocked edges. If non-empty AND `blocked_edges` is empty, `edges_in_polygon()` is called automatically. |
 | `hazard_rule` | `HazardRule` | `INTERSECTS` | Which edges `hazard_footprint` blocks (below). |
 | `edge_geometry` | `EdgeGeometry` | empty | Optional road shapes for `HazardRule::INTERSECTS`, CSR-aligned to the graph. Empty = straight segments. |
+| `elevated` | `vector<uint8_t>` | empty | Optional flags for roads `hazard_footprint` passes under (road bridges, below): one per edge, or one per point of `edge_geometry`. Empty = none. |
 
 #### HazardRule
 
@@ -2043,17 +2045,41 @@ about 48% of the crossed edges when the strip is 20 m wide and 89% at 150 m.
 On a simplified graph, pass its `edge_geometry`. One edge there can stand for miles of bent road, and
 without the shape the test uses a straight line between its ends.
 
-**Bridges.** `INTERSECTS` works in plan view, so a bridge that spans a flood zone is flagged even though
-its deck may stay dry. **This can dominate the result.** In central Asheville, with 90% closure in the 100-year
-floodplain, flooding severs 83% of trips if every bridge over the zone counts as flooded and 45% if bridges stay
-dry. Decide how to treat them. With OSM data, the `bridge` tag finds them (on the full graph; simplifying drops tags):
+**Bridges.** `INTERSECTS` works in plan view, so a road bridge over a flood zone counts as flooded unless you say
+otherwise. **This can dominate the result.** On the full road map of central Asheville, with 90% closure in the 100-year
+floodplain, flooding severs 77 to 84% of trips if bridges flood and 45 to 48% if they stay open (five random draws). To
+keep them open, pass `elevated`:
 
 ```python
-g, md = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
-probs = gravel.datasets.nfhl.edge_probabilities(g, flood)
-on_bridge = np.array([tag not in ("", "no") for tag in md.get("bridge")])
-probs[on_bridge] *= 0.1   # your judgement, not a published rate
+from gravel.datasets import nfhl, osm
+
+g, md = osm.load_with_metadata("county.osm.pbf")
+bridges = osm.elevated_edges(md)                         # one bool per edge, from the OSM `bridge` tag
+probs = nfhl.edge_probabilities(g, flood, elevated=bridges)
 ```
+
+On a simplified graph one edge can be part bridge and part ordinary road. Give the flags to `simplify_graph`, and only the
+bridge part stays open:
+
+```python
+cfg = gravel.SimplificationConfig()
+cfg.elevated_edges = bridges
+s = gravel.simplify_graph(g, config=cfg)
+shape = s.edge_geometry
+probs = nfhl.edge_probabilities(s.graph, flood, geometry=shape, elevated=shape.elevated)
+```
+
+- `elevated` takes one flag per edge, or one per point of `geometry`. A flagged stretch is never in a zone. The approach
+  roads at either end still are, if the zone reaches them. Any other length, or an empty array, is an error.
+- Under `BOTH_ENDPOINTS` an edge is spared only when all of it is elevated.
+- **It assumes every deck stays above the water.** Severe floods do overtop and wash out bridges, so compare both answers.
+- `hazard_edge_probabilities`, `edges_in_polygon`, `ScenarioConfig` and the flood module take it. The earthquake, drought
+  and risk-index modules do not: a bridge is no safer there.
+- "Elevated" means a physical bridge. Elsewhere in Gravel a *bridge* is an edge whose loss splits the network
+  (`find_bridges`), and most of those are ordinary roads.
+- The share of trips severed depends on what counts as a place. On the simplified Asheville map only junctions count, not
+  every bend in a road, and the same flood severs 78 to 87% with bridges flooded and 60 to 68% with them open. Compare
+  results only between graphs built the same way.
 
 #### ScenarioResult
 
@@ -2083,10 +2109,11 @@ std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     const ArrayGraph& graph,
     const Polygon& polygon,
     HazardRule rule = HazardRule::INTERSECTS,
-    const EdgeGeometry* geometry = nullptr);
+    const EdgeGeometry* geometry = nullptr,
+    std::span<const uint8_t> elevated = {});
 ```
 
-Finds all graph edges inside a polygon under `rule`, as (u, v) pairs in CSR order. Useful for converting a hazard footprint into a set of blocked edges. Node pairs cannot tell parallel edges apart, so blocking (u, v) closes every edge between u and v. A non-empty `geometry` whose edge count differs from the graph's throws `std::invalid_argument` (`ValueError` in Python).
+Finds all graph edges inside a polygon under `rule`, as (u, v) pairs in CSR order. Useful for converting a hazard footprint into a set of blocked edges. Node pairs cannot tell parallel edges apart, so blocking (u, v) closes every edge between u and v. A non-empty `geometry` whose edge count differs from the graph's throws `std::invalid_argument` (`ValueError` in Python), and so does an `elevated` that fits neither the edges nor the points of `geometry`.
 
 #### Example
 
@@ -3828,8 +3855,8 @@ reuses the shipped `edges_in_polygon`. Two layers:
 
 | Function | Input | Notes |
 |----------|-------|-------|
-| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.INTERSECTS, geometry=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
-| `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None, rule=HazardRule.INTERSECTS, geometry=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
+| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.INTERSECTS, geometry=None, elevated=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone, and `elevated` road bridges, get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
+| `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None, rule=HazardRule.INTERSECTS, geometry=None, elevated=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
 | `nfhl.fetch(bbox, *, endpoint=ENDPOINT, layer=28, timeout=60, page_size=100)` | `(min_lon, min_lat, max_lon, max_lat)` | Fetches real FEMA NFHL flood polygons (paginated ArcGIS query, stdlib HTTP) → `(GeoDataFrame, Provenance)`, the frame carrying `FLD_ZONE` (EPSG:4326). Needs `[datasets]`. |
 
 **Configuring the endpoint.** `nfhl.ENDPOINT` defaults to FEMA's public service
@@ -3847,7 +3874,7 @@ Carlo run, so what a "run" means is your choice:
 - `nfhl.ANNUAL_PROBABILITY` — the zone's annual exceedance (SFHA = 0.01, 0.2%-zone = 0.002); a run is
   one "year." **Grounded** in the zone definitions.
 
-**Caveats:** bridges over a zone are flagged too, so decide how to treat them (§17.6); interior rings/holes
+**Caveats:** bridges over a zone count as flooded unless you pass `elevated` (§17.6); interior rings/holes
 are ignored (slightly over-inclusive); cost is O(#rings × #edges) — dissolve the layer by
 zone for national-scale runs.
 
@@ -4003,6 +4030,7 @@ along the real road.
 | `SimplificationConfig.emit_geometry` (**default `True`**) | Record each edge's coordinate chain during degree-2 contraction; set `False` to skip. Auto-skipped without coordinates. |
 | `SimplificationResult.edge_geometry` → `EdgeGeometry` | Ragged-CSR polylines, index-aligned to the simplified graph's edges (empty unless emitted). |
 | `EdgeGeometry.offsets` / `.points` (`(M,2)` [lat,lon]) / `.polyline(e)` / `.edge_count` / `.empty` | Access one edge's run or the whole buffer. |
+| `EdgeGeometry.elevated` | One bool per point: is the road from here to the next point a bridge? Empty unless `SimplificationConfig.elevated_edges` was set (§17.6). |
 | `interop.to_geodataframe(graph, edge_geometry=…)` | Draw true `LineString`s; omit for straight chords. |
 
 Merged (contracted) edges carry the full chain; kept edges carry a 2-point segment. Requires graph
@@ -4133,6 +4161,7 @@ both functions raise `RuntimeError` otherwise.
 |----------|---------|-------------|
 | `load(pbf_path, speed_profile=None)` | `Graph` | Road network from an OSM `.pbf`. `speed_profile` maps highway class → km/h (defaults to `SpeedProfile.car()`). Edge weight is travel time (s); node coordinates populated. |
 | `load_with_metadata(pbf_path, speed_profile=None, bidirectional=True)` | `(Graph, EdgeMetadata)` | Same, plus per-edge OSM tags (highway/name/surface/bridge/tunnel/maxspeed/lanes/ref) in CSR edge order (§31.2). |
+| `elevated_edges(metadata)` | `bool[edge_count]` | True on road bridges, from the `bridge` tag (`no` and `low_water_crossing` do not count). Keeps bridges open over flood zones (§17.6). |
 
 ### 36.5 TIGER — US Census boundaries (`gravel.datasets.tiger`)
 
@@ -4173,6 +4202,7 @@ ShakeMap. Each module also exposes a `*_color(...)` helper (`nfhl.zone_color`, `
 layer.
 
 **`edge_probabilities(graph, footprint, *, baseline=0.0, default_probability=None, rule=HazardRule.INTERSECTS, geometry=None, …) → np.ndarray`.**
+`nfhl` also takes `elevated=` to keep road bridges open (§17.6).
 Maps each footprint polygon's severity code to a probability (via the module's default table, or a
 caller-supplied one), then marks the graph edges inside it — an edge takes a zone's probability when
 `rule` places it inside (by default, when any part of it touches the polygon — §17.6), overlaps take the **max**, edges outside every zone get `baseline`. Returns a `float64[edge_count]` array in CSR edge order. Delegates to the

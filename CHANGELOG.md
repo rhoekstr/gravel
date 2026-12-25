@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Bridges can stay open over a flood.** Pass `elevated` to `nfhl.edge_probabilities`, `hazard_edge_probabilities`,
+  `edges_in_polygon` or `ScenarioConfig`, and the roads it flags are never in a hazard zone. `datasets.osm.elevated_edges`
+  builds the flags from OSM's `bridge` tag.
+- **Simplified graphs remember their bridges.** Set `SimplificationConfig.elevated_edges` and the result carries
+  `edge_geometry.elevated`, so a merged road that is part bridge still floods along the rest of it.
+
 ## [4.0.0] — 2026-12-25
 
 ### Changed (breaking)

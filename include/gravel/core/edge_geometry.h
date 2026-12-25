@@ -33,6 +33,12 @@ struct EdgeGeometry {
     /// Concatenated per-edge coordinate runs, addressed via `offsets`.
     std::vector<Coord> points;
 
+    /// Optional flags, one per entry of `points`: nonzero at `i` means the piece of road from
+    /// `points[i]` to `points[i + 1]` is elevated (a road bridge or viaduct). An edge's last point
+    /// starts no piece and is always 0. Empty when elevation is not known. Lets one merged edge be
+    /// part bridge, part ordinary road.
+    std::vector<uint8_t> elevated;
+
     /// Number of edges this geometry describes (0 when empty).
     uint32_t edge_count() const {
         return offsets.empty() ? 0u : static_cast<uint32_t>(offsets.size() - 1);
@@ -51,7 +57,8 @@ struct EdgeGeometry {
 
 /// Downscale per-edge geometry with Douglas-Peucker (per polyline; endpoints always kept), for
 /// smaller visualization payloads. `tolerance` is in coordinate units (degrees); `<= 0` returns a
-/// copy unchanged. CSR-aligned to the same edges. Straight (2-point) edges are unaffected.
+/// copy unchanged. CSR-aligned to the same edges. Straight (2-point) edges are unaffected. Points
+/// where the road goes onto or off an elevated stretch are kept, and `elevated` is carried over.
 EdgeGeometry simplify_edge_geometry(const EdgeGeometry& geometry, double tolerance);
 
 }  // namespace gravel

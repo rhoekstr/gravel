@@ -39,8 +39,10 @@
 #include "gravel/ch/contraction.h"
 #include "gravel/ch/shortcut_index.h"
 #include "gravel/analysis/county_fragility.h"
-#include <vector>
+#include <cstdint>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace gravel {
 
@@ -55,8 +57,7 @@ enum class HazardRule {
     /// endpoints. Supply the geometry on a simplified graph, whose edges stand for bent roads.
     ///
     /// This is a plan-view test: a bridge that spans a flood zone IS flagged, although its deck may
-    /// stay dry. Decide how to treat bridges yourself, e.g. by lowering the probability of edges
-    /// whose OSM `bridge` tag is set.
+    /// stay dry. Pass `elevated` flags to keep bridges open.
     INTERSECTS,
 };
 
@@ -78,6 +79,10 @@ struct ScenarioConfig {
     /// Optional road shapes for HazardRule::INTERSECTS (CSR-aligned to the graph; empty = straight
     /// segments). Unused by BOTH_ENDPOINTS.
     EdgeGeometry edge_geometry;
+
+    /// Optional flags for roads that `hazard_footprint` passes under, such as road bridges in a
+    /// flood: one per graph edge, or one per point of `edge_geometry`. See edges_in_polygon().
+    std::vector<uint8_t> elevated;
 };
 
 struct ScenarioResult {
@@ -117,12 +122,19 @@ ScenarioResult scenario_fragility(
 ///
 /// @param rule      What counts as inside; by default, any edge that touches the polygon.
 /// @param geometry  Optional road shapes for HazardRule::INTERSECTS, CSR-aligned to `graph`.
-/// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count.
+/// @param elevated  Optional flags for roads the hazard passes under (road bridges in a flood);
+///                  nonzero = never closed. Either one per graph edge (CSR order), or one per point
+///                  of `geometry` (its `elevated` member), which keeps only the bridge part of a
+///                  merged edge open. Under BOTH_ENDPOINTS an edge is spared when all of it is
+///                  elevated. Empty = none.
+/// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count, or
+///         `elevated` matches neither length.
 std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     const ArrayGraph& graph,
     const Polygon& polygon,
     HazardRule rule = HazardRule::INTERSECTS,
-    const EdgeGeometry* geometry = nullptr);
+    const EdgeGeometry* geometry = nullptr,
+    std::span<const uint8_t> elevated = {});
 
 /// Per-edge failure probability (CSR edge order) from `(polygon, probability)` hazard zones. An
 /// edge takes a zone's probability when `rule` places it inside; where zones overlap the maximum
@@ -132,12 +144,19 @@ std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
 ///
 /// @param rule      What counts as inside; by default, any edge that touches the zone.
 /// @param geometry  Optional road shapes for HazardRule::INTERSECTS, CSR-aligned to `graph`.
-/// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count.
+/// @param elevated  Optional flags for roads the hazard passes under (road bridges in a flood);
+///                  nonzero = never closed. Either one per graph edge (CSR order), or one per point
+///                  of `geometry` (its `elevated` member), which keeps only the bridge part of a
+///                  merged edge open. Under BOTH_ENDPOINTS an edge is spared when all of it is
+///                  elevated. Empty = none.
+/// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count, or
+///         `elevated` matches neither length.
 std::vector<double> hazard_edge_probabilities(
     const ArrayGraph& graph,
     const std::vector<std::pair<Polygon, double>>& zones,
     double baseline = 0.0,
     HazardRule rule = HazardRule::INTERSECTS,
-    const EdgeGeometry* geometry = nullptr);
+    const EdgeGeometry* geometry = nullptr,
+    std::span<const uint8_t> elevated = {});
 
 }  // namespace gravel
