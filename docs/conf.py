@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "python"))
 project = "Gravel"
 copyright = "2026, Robert Hoekstra"
 author = "Robert Hoekstra"
-release = "2.2.0"
-version = "2.2"
+release = "3.2.0"
+version = "3.2"
 
 # ============================================================
 # Extensions

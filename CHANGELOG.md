@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.2.0] — 2026-12-25
+
+Existing code keeps working, but several fixes change results. **Recompute these before comparing them with 3.2:**
+- any `composite_index`, and everything from `scenario_fragility`, `weight_sensitivity` or `ensemble_fragility`;
+- anything run with the `GREEDY_FRAGILITY` strategy;
+- `inter_region_fragility` results, and `auc_normalized` from `location_fragility`;
+- a `location_fragility` risk of exactly 0 where many nodes were reachable;
+- flood closure probabilities from `nfhl` in places with 500-year flood areas.
+
 ### Added
 - **`to_frame()` on results.** Location, progressive, county, edge, stochastic and tiled results convert to
   pandas DataFrames; `StochasticFragilityResult.edge_frame(graph)` gives per-edge failure frequencies.
@@ -67,6 +76,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     it `precomputed_betweenness` from a county run (C++), make that run with `betweenness_samples = 0`.
   - *C++ type:* the field is now a `SampleCount`, which reads and assigns like a `uint32_t` and remembers
     whether you set it.
+- **`location_fragility` is 10 to 25% slower and `build_reduced_graph` about 40% slower** than 3.1 on the networks
+  tested (0.18 to 0.21 s and 14 to 19 ms), in exchange for the corrections below.
 
 ### Fixed
 - **`location_fragility` could score a healthy place exactly 0.** When the point nearest `center` was a bend
