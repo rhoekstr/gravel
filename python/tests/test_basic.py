@@ -45,7 +45,7 @@ def test_coord():
 def test_location_fragility_config_defaults():
     cfg = gravel.LocationFragilityConfig()
     assert cfg.radius_meters == 80467.0
-    assert cfg.monte_carlo_runs == 20
+    assert cfg.monte_carlo_runs == 60
     assert cfg.sample_count == 200
     assert cfg.strategy == gravel.SelectionStrategy.MONTE_CARLO
 

@@ -97,7 +97,9 @@ def main() -> None:
     # 3. Closure probability (from the full-detail polygons), then a stochastic removal order with
     #    the most exposed roads first. A flooded road closes both ways, so the draw is per road.
     rates = SEVERE if args.severe else nfhl.EVENT_CLOSURE
-    in_zone = nfhl.edge_probabilities(sg, flood, zone_probabilities=rates)
+    #    BOTH_ENDPOINTS keeps bridges that only cross the river open; the default rule closes them.
+    in_zone = nfhl.edge_probabilities(sg, flood, zone_probabilities=rates,
+                                      rule=gravel.HazardRule.BOTH_ENDPOINTS)
     probs = np.where(in_zone > 0, in_zone, args.debris)
     in_zone = in_zone > 0
     road = road_ids(sg)

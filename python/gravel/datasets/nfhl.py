@@ -117,7 +117,7 @@ def edge_probabilities(
     zone_probabilities: dict[str, float] | None = None,
     baseline: float = 0.0,
     default_probability: float | None = None,
-    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
 ):
     """Per-edge closure probability from an NFHL flood-zone ``GeoDataFrame``.
@@ -128,10 +128,10 @@ def edge_probabilities(
     for :func:`gravel.stochastic_fragility`. 500-year areas are found by
     :func:`zone_codes`, unless your own table has no entry for them.
 
-    By default an edge counts only when both endpoints are inside a polygon.
-    ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
-    their real shape if ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is
-    given; it is a plan-view test, so bridges over a zone are flagged too.
+    An edge counts when any part of it touches a polygon, along its real shape if
+    ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is given. This is a
+    plan-view test, so bridges over a zone are flagged too.
+    ``rule=gravel.HazardRule.BOTH_ENDPOINTS`` counts only edges with both ends inside.
     """
     table = zone_probabilities if zone_probabilities is not None else EVENT_CLOSURE
     if FIVE_HUNDRED_YEAR in table:

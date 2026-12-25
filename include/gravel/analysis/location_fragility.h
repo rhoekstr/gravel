@@ -56,7 +56,7 @@ struct LocationFragilityConfig {
     SelectionStrategy strategy = SelectionStrategy::MONTE_CARLO;
 
     /// Monte Carlo trials (MONTE_CARLO strategy only).
-    uint32_t monte_carlo_runs = 20;
+    uint32_t monte_carlo_runs = 60;
 
     /// Betweenness sample sources (GREEDY_BETWEENNESS only). 0 = exact.
     uint32_t betweenness_samples = 100;

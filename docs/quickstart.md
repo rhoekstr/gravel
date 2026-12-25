@@ -59,7 +59,6 @@ Location fragility measures how vulnerable a specific point is to road failures:
 cfg = gravel.LocationFragilityConfig()
 cfg.center = gravel.Coord(35.43, -83.45)  # lat/lon
 cfg.radius_meters = 30000                   # 30km search radius
-cfg.monte_carlo_runs = 20                   # statistical confidence
 cfg.removal_fraction = 0.10                 # remove 10% of SP edges
 cfg.seed = 42                                # reproducibility
 

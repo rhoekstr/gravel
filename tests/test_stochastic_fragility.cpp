@@ -113,6 +113,7 @@ TEST_CASE("Stochastic fragility: per-edge failure frequency bounds & determinism
     cfg.monte_carlo_runs = 32;
     cfg.od_sample_count = 8;
     cfg.seed = 5;
+    cfg.pair_directions = false;  // so each edge keeps its own probability
 
     auto a = stochastic_fragility(*graph, ch, idx, p, cfg);
     REQUIRE(a.edge_failure_frequency.size() == m);

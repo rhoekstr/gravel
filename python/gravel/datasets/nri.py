@@ -210,7 +210,7 @@ def edge_probabilities(
     rating_probabilities: dict[str, float] | None = None,
     baseline: float = 0.0,
     default_probability: float | None = None,
-    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
 ):
     """Per-edge annual failure probability from an NRI risk ``GeoDataFrame``.
@@ -226,10 +226,10 @@ def edge_probabilities(
     Because the NRI is an **annualized baseline** rather than an event footprint,
     a Monte-Carlo "run" over this array is a year of exposure, not a dated event.
 
-    By default an edge counts only when both endpoints are inside a polygon.
-    ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
-    their real shape if ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is
-    given; it is a plan-view test, so bridges over a zone are flagged too.
+    An edge counts when any part of it touches a polygon, along its real shape if
+    ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is given. This is a
+    plan-view test, so bridges over a zone are flagged too.
+    ``rule=gravel.HazardRule.BOTH_ENDPOINTS`` counts only edges with both ends inside.
     """
     table = rating_probabilities if rating_probabilities is not None else RISK_CLOSURE
     return edge_probabilities_from_frame(

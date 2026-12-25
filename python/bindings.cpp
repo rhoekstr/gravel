@@ -1122,9 +1122,9 @@ PYBIND11_MODULE(_gravel, m) {
         "When an edge counts as inside a hazard zone. INTERSECTS is a plan-view test: a bridge "
         "spanning a flood zone is flagged although its deck may stay dry.")
         .value("BOTH_ENDPOINTS", HazardRule::BOTH_ENDPOINTS,
-               "Both endpoints lie inside the zone (default); misses edges that cross it.")
+               "Both endpoints lie inside the zone; misses edges that cross it.")
         .value("INTERSECTS", HazardRule::INTERSECTS,
-               "Any part of the edge touches the zone, even with no node inside.");
+               "Any part of the edge touches the zone, even with no node inside (default).");
 
     py::class_<ScenarioConfig>(m, "ScenarioConfig")
         .def(py::init<>())
@@ -1132,7 +1132,7 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("blocked_edges", &ScenarioConfig::blocked_edges)
         .def_readwrite("hazard_footprint", &ScenarioConfig::hazard_footprint)
         .def_readwrite("hazard_rule", &ScenarioConfig::hazard_rule,
-                       "Which edges hazard_footprint blocks (HazardRule; default BOTH_ENDPOINTS).")
+                       "Which edges hazard_footprint blocks (HazardRule; default INTERSECTS).")
         .def_readwrite("edge_geometry", &ScenarioConfig::edge_geometry,
                        "Optional EdgeGeometry (copied) used by HazardRule.INTERSECTS.");
 
@@ -1151,7 +1151,7 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("edges_in_polygon", &edges_in_polygon,
           py::arg("graph"), py::arg("polygon"),
-          py::arg("rule") = HazardRule::BOTH_ENDPOINTS, py::arg("geometry") = nullptr,
+          py::arg("rule") = HazardRule::INTERSECTS, py::arg("geometry") = nullptr,
           "Graph edges inside a polygon as (u, v) pairs, for hazard footprint conversion. `rule` "
           "decides what counts as inside; `geometry` (an EdgeGeometry aligned with the graph) "
           "supplies real road shapes for HazardRule.INTERSECTS.",
@@ -1168,7 +1168,7 @@ PYBIND11_MODULE(_gravel, m) {
               return py::array_t<double>(static_cast<py::ssize_t>(out.size()), out.data());
           },
           py::arg("graph"), py::arg("zones"), py::arg("baseline") = 0.0,
-          py::arg("rule") = HazardRule::BOTH_ENDPOINTS, py::arg("geometry") = nullptr,
+          py::arg("rule") = HazardRule::INTERSECTS, py::arg("geometry") = nullptr,
           "Per-edge failure probability (CSR order) from (polygon, prob) zones; max wins where "
           "zones overlap. `rule` and `geometry` as in edges_in_polygon.");
 
@@ -1190,7 +1190,7 @@ PYBIND11_MODULE(_gravel, m) {
                        &StochasticFragilityConfig::exceedance_thresholds)
         .def_readwrite("pair_directions", &StochasticFragilityConfig::pair_directions,
                        "Fail the two directions of a road together, with the larger of their "
-                       "probabilities (default False: every directed edge fails on its own). "
+                       "probabilities (default True). Off, every directed edge fails on its own. "
                        "Parallel roads stay independent; one-way roads are unaffected.");
 
     py::class_<StochasticFragilityResult>(m, "StochasticFragilityResult")
@@ -1215,8 +1215,8 @@ PYBIND11_MODULE(_gravel, m) {
           py::arg("edge_probabilities"),
           py::arg("config") = StochasticFragilityConfig{},
           "Distribution of fragility under per-edge failures "
-          "(edge fails w.p. edge_probabilities[e], independently of every other edge unless "
-          "config.pair_directions is set). Monte Carlo over realizations; "
+          "(edge fails w.p. edge_probabilities[e]; the two directions of a road fail together "
+          "unless config.pair_directions is off). Monte Carlo over realizations; "
           "measures distance inflation + disconnection across probe O-D pairs. "
           "Feed floodplain / hazard-derived probabilities in as the array.",
           py::call_guard<py::gil_scoped_release>());

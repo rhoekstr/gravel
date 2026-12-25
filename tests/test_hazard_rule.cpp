@@ -60,15 +60,15 @@ TEST_CASE("HazardRule: INTERSECTS catches a road that crosses with no node insid
     const Polygon strip = box(-5, 4.9, 5, 5.1);
 
     using Edges = std::vector<std::pair<NodeID, NodeID>>;
-    CHECK(edges_in_polygon(g, strip) == Edges{{2, 3}, {3, 2}});
-    CHECK(edges_in_polygon(g, strip, HazardRule::INTERSECTS) ==
+    CHECK(edges_in_polygon(g, strip, HazardRule::BOTH_ENDPOINTS) == Edges{{2, 3}, {3, 2}});
+    CHECK(edges_in_polygon(g, strip) ==
           Edges{{0, 1}, {0, 2}, {1, 0}, {2, 3}, {2, 0}, {3, 2}});
 
     // CSR order: 0->1 0->2 | 1->0 | 2->3 2->0 | 3->2 | 4->5 | 5->4
     using V = std::vector<double>;
-    CHECK(hazard_edge_probabilities(g, {{strip, 0.8}}, 0.1) ==
+    CHECK(hazard_edge_probabilities(g, {{strip, 0.8}}, 0.1, HazardRule::BOTH_ENDPOINTS) ==
           V{0.1, 0.1, 0.1, 0.8, 0.1, 0.8, 0.1, 0.1});
-    CHECK(hazard_edge_probabilities(g, {{strip, 0.8}}, 0.1, HazardRule::INTERSECTS) ==
+    CHECK(hazard_edge_probabilities(g, {{strip, 0.8}}, 0.1) ==
           V{0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.1, 0.1});
     // Overlapping zones: the maximum wins whatever the order.
     CHECK(hazard_edge_probabilities(g, {{strip, 0.8}, {box(-1, -1, 3, 11), 0.5}}, 0.0,
@@ -174,9 +174,10 @@ TEST_CASE("Scenario fragility: hazard_rule and edge_geometry reach the footprint
     cfg.baseline.boundary = box(-0.01, -0.01, 0.05, 0.05);
     cfg.baseline.od_sample_count = 10;
     cfg.hazard_footprint = box(-1, 0.014, 1, 0.016);
-    CHECK(scenario_fragility(g, ch, idx, cfg).edges_blocked == 0);  // default misses the cut
+    cfg.hazard_rule = HazardRule::BOTH_ENDPOINTS;
+    CHECK(scenario_fragility(g, ch, idx, cfg).edges_blocked == 0);  // no road ends in the cut
 
-    cfg.hazard_rule = HazardRule::INTERSECTS;
+    cfg.hazard_rule = ScenarioConfig{}.hazard_rule;  // the default, INTERSECTS
     CHECK(scenario_fragility(g, ch, idx, cfg).edges_blocked == 10);  // 5 roads, both directions
 
     cfg.edge_geometry.offsets = {0};  // empty geometry = straight segments

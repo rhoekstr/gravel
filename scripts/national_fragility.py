@@ -258,7 +258,7 @@ def main():
     parser.add_argument("--states", default=None, help="Comma-separated state FIPS codes to process (default: all)")
     parser.add_argument("--counties-geojson", default="/tmp/us_counties.geojson",
                         help="Path to US counties GeoJSON")
-    parser.add_argument("--mc-runs", type=int, default=20, help="Monte Carlo runs per county")
+    parser.add_argument("--mc-runs", type=int, default=60, help="Monte Carlo runs per county")
     parser.add_argument("--skip-download", action="store_true", help="Skip PBF downloads (use cached)")
     parser.add_argument("--pbf-dir", default="/tmp/gravel_pbf", help="Directory for PBF downloads")
     parser.add_argument("--keep-pbf", action="store_true", help="Keep state PBFs after processing")

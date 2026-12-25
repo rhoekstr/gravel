@@ -11,6 +11,7 @@ from gravel.datasets import nfhl, nri, shakemap, usdm
 from gravel.datasets._hazard import hazard_edge_probabilities
 
 INTERSECTS = gravel.HazardRule.INTERSECTS
+BOTH_ENDPOINTS = gravel.HazardRule.BOTH_ENDPOINTS
 SWAIN = Path(__file__).resolve().parents[2] / "tests" / "data" / "swain_county.osm.pbf"
 requires_geopandas = pytest.mark.skipif(
     importlib.util.find_spec("geopandas") is None, reason="geopandas not installed"
@@ -36,13 +37,13 @@ def _crossing_case():
     return g, [(-1, 4.9), (-1, 5.1), (1, 5.1), (1, 4.9)]
 
 
-def test_default_rule_is_unchanged_and_intersects_catches_the_crossing():
+def test_default_rule_catches_a_road_that_crosses():
     g, strip = _crossing_case()
     zones = [(_polygon(strip), 0.6)]
-    assert hazard_edge_probabilities(g, zones).tolist() == [0.0, 0.0]
-    assert hazard_edge_probabilities(g, zones, rule=INTERSECTS).tolist() == [0.6, 0.6]
-    assert gravel.edges_in_polygon(g, zones[0][0]) == []
-    assert gravel.edges_in_polygon(g, zones[0][0], INTERSECTS) == [(0, 1), (1, 0)]
+    assert hazard_edge_probabilities(g, zones, rule=BOTH_ENDPOINTS).tolist() == [0.0, 0.0]
+    assert hazard_edge_probabilities(g, zones).tolist() == [0.6, 0.6]
+    assert gravel.edges_in_polygon(g, zones[0][0], BOTH_ENDPOINTS) == []
+    assert gravel.edges_in_polygon(g, zones[0][0]) == [(0, 1), (1, 0)]
 
 
 def test_simplified_graph_uses_the_real_road_shape():
@@ -77,10 +78,11 @@ def test_scenario_config_carries_rule_and_geometry():
     cfg.baseline.boundary = _polygon([(-1, -1), (-1, 1), (1, 1), (1, -1)])
     cfg.baseline.od_sample_count = 5
     cfg.hazard_footprint = _polygon([(-1, 0.014), (-1, 0.016), (1, 0.016), (1, 0.014)])
-    assert cfg.hazard_rule == gravel.HazardRule.BOTH_ENDPOINTS
+    assert cfg.hazard_rule == INTERSECTS
+    assert gravel.scenario_fragility(g, ch, idx, cfg).edges_blocked == 10
+    cfg.hazard_rule = BOTH_ENDPOINTS
     assert gravel.scenario_fragility(g, ch, idx, cfg).edges_blocked == 0
     cfg.hazard_rule = INTERSECTS
-    assert gravel.scenario_fragility(g, ch, idx, cfg).edges_blocked == 10
 
     # The config copies the geometry, so the source object may go away; a wrong length is rejected.
     other = gravel.simplify_graph(_two_way(3, [(0, 1), (0, 2)], [[0, 0], [0, 1], [1, 0]]))
@@ -104,9 +106,9 @@ def test_every_dataset_accepts_the_rule():
     ]
     for module, field, value in cases:
         frame = gpd.GeoDataFrame({field: [value]}, geometry=[shape], crs="EPSG:4326")
-        assert module.edge_probabilities(g, frame).max() == 0, module.__name__
-        p = module.edge_probabilities(g, frame, rule=INTERSECTS, geometry=None)
-        assert p.min() > 0, module.__name__
+        assert module.edge_probabilities(g, frame).min() > 0, module.__name__
+        p = module.edge_probabilities(g, frame, rule=BOTH_ENDPOINTS, geometry=None)
+        assert p.max() == 0, module.__name__
 
 
 def _check_against_shapely(g, geometry, polygons):

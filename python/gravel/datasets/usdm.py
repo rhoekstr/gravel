@@ -161,7 +161,7 @@ def edge_probabilities(
     category_probabilities: dict[str, float] | None = None,
     baseline: float = 0.0,
     default_probability: float | None = None,
-    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
 ):
     """Per-edge failure probability from a USDM drought ``GeoDataFrame``.
@@ -175,10 +175,10 @@ def edge_probabilities(
     shared overlay stringifies codes — identical whether the frame came from the
     GeoJSON, the shapefile, or the ArcGIS service.
 
-    By default an edge counts only when both endpoints are inside a polygon.
-    ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
-    their real shape if ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is
-    given; it is a plan-view test, so bridges over a zone are flagged too.
+    An edge counts when any part of it touches a polygon, along its real shape if
+    ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is given. This is a
+    plan-view test, so bridges over a zone are flagged too.
+    ``rule=gravel.HazardRule.BOTH_ENDPOINTS`` counts only edges with both ends inside.
     """
     table = (
         category_probabilities

@@ -32,7 +32,6 @@ def main(pbf_path: str):
     cfg.removal_fraction = 0.10                     # block 10% of SP edges
     cfg.sample_count = 200                          # target nodes for scoring
     cfg.strategy = gravel.SelectionStrategy.MONTE_CARLO
-    cfg.monte_carlo_runs = 20
     cfg.angular_bins = 8                            # 8 compass sectors
     cfg.seed = 42
 

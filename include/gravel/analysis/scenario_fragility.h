@@ -46,12 +46,13 @@ namespace gravel {
 
 /// When does an edge count as being inside a hazard zone?
 enum class HazardRule {
-    /// Both endpoints lie inside the zone (default). Misses an edge that crosses a zone without
-    /// ending in it, so narrow zones such as river floodplains are badly under-counted.
+    /// Both endpoints lie inside the zone. Misses an edge that crosses a zone without ending in it,
+    /// so narrow zones such as river floodplains are badly under-counted.
     BOTH_ENDPOINTS,
 
-    /// Any part of the edge touches the zone, whether or not a node lies inside it. The edge is its
-    /// stored `EdgeGeometry` polyline when one is supplied, else a straight line between endpoints.
+    /// Any part of the edge touches the zone, whether or not a node lies inside it (default). The
+    /// edge is its stored `EdgeGeometry` polyline when one is supplied, else a straight line between
+    /// endpoints. Supply the geometry on a simplified graph, whose edges stand for bent roads.
     ///
     /// This is a plan-view test: a bridge that spans a flood zone IS flagged, although its deck may
     /// stay dry. Decide how to treat bridges yourself, e.g. by lowering the probability of edges
@@ -72,7 +73,7 @@ struct ScenarioConfig {
     Polygon hazard_footprint;
 
     /// Which edges `hazard_footprint` blocks. See HazardRule.
-    HazardRule hazard_rule = HazardRule::BOTH_ENDPOINTS;
+    HazardRule hazard_rule = HazardRule::INTERSECTS;
 
     /// Optional road shapes for HazardRule::INTERSECTS (CSR-aligned to the graph; empty = straight
     /// segments). Unused by BOTH_ENDPOINTS.
@@ -114,13 +115,13 @@ ScenarioResult scenario_fragility(
 /// edges for scenario_fragility(). Node pairs cannot tell parallel edges apart: blocking (u, v)
 /// closes every edge between u and v.
 ///
-/// @param rule      What counts as inside; the default needs both endpoints in the polygon.
+/// @param rule      What counts as inside; by default, any edge that touches the polygon.
 /// @param geometry  Optional road shapes for HazardRule::INTERSECTS, CSR-aligned to `graph`.
 /// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count.
 std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     const ArrayGraph& graph,
     const Polygon& polygon,
-    HazardRule rule = HazardRule::BOTH_ENDPOINTS,
+    HazardRule rule = HazardRule::INTERSECTS,
     const EdgeGeometry* geometry = nullptr);
 
 /// Per-edge failure probability (CSR edge order) from `(polygon, probability)` hazard zones. An
@@ -129,14 +130,14 @@ std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
 /// across edges, so this is far faster than one `edges_in_polygon` call per zone. Feed the result
 /// to `stochastic_fragility` as `edge_probabilities`.
 ///
-/// @param rule      What counts as inside; the default needs both endpoints in the zone.
+/// @param rule      What counts as inside; by default, any edge that touches the zone.
 /// @param geometry  Optional road shapes for HazardRule::INTERSECTS, CSR-aligned to `graph`.
 /// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count.
 std::vector<double> hazard_edge_probabilities(
     const ArrayGraph& graph,
     const std::vector<std::pair<Polygon, double>>& zones,
     double baseline = 0.0,
-    HazardRule rule = HazardRule::BOTH_ENDPOINTS,
+    HazardRule rule = HazardRule::INTERSECTS,
     const EdgeGeometry* geometry = nullptr);
 
 }  // namespace gravel

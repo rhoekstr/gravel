@@ -120,8 +120,8 @@ core. This is a deliberate, defensible position (see DD-6 and the Roadmap), not 
 - User equilibrium on top of the core, and the region-wide delay a closure causes (`flow_fragility`)
 
 **Realism and robustness**
-- `HazardRule.INTERSECTS` — count roads that cross a hazard zone, not only those with both ends inside it
-- `pair_directions` — close both directions of a road together in stochastic runs
+- Hazard zones close every road that crosses them, along its real shape
+- Both directions of a road close together in stochastic runs
 - `node_weights` and `isolation_weights` — score by people, and choose the balance of the isolation score
 - `to_frame()` on results, and the ensemble, sensitivity, tiled and confidence analyses in Python
 

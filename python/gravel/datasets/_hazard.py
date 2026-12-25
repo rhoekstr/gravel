@@ -7,15 +7,11 @@ The derivation lives in Python — the sub-library DAG keeps ``gravel-fragility`
 hazard-agnostic (probabilities enter the kernel as a plain array) — and the
 spatial predicate reuses the tested :func:`gravel.edges_in_polygon`.
 
-Caveats (disclosed): by default an edge is "in" a zone only when *both* endpoints
-fall inside it, which misses roads that merely cross a narrow zone; pass
-``rule=HazardRule.INTERSECTS`` to catch those. INTERSECTS is a plan-view test, so
-it also flags a bridge that spans a flood zone although its deck may stay dry —
-decide how to treat bridges, e.g. by lowering the probability of edges whose OSM
-``bridge`` tag is set. Polygon holes are ignored under either rule (slightly
-over-inclusive); the two directed edges of a road share a probability but fail
-independently in the sampler unless ``StochasticFragilityConfig.pair_directions``
-is set.
+Caveats (disclosed): an edge is "in" a zone when any part of it touches the zone.
+This is a plan-view test, so it also flags a bridge that spans a flood zone although
+its deck may stay dry — decide how to treat bridges, e.g. by lowering the probability
+of edges whose OSM ``bridge`` tag is set. Polygon holes are ignored (slightly
+over-inclusive).
 """
 
 from __future__ import annotations
@@ -38,19 +34,18 @@ def hazard_edge_probabilities(
     zones,
     *,
     baseline: float = 0.0,
-    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
 ) -> np.ndarray:
     """Per-edge failure probability from ``(gravel.Polygon, probability)`` zones.
 
     An edge takes a zone's probability when ``rule`` places it inside the ring;
     where zones overlap, the **maximum** wins; edges in no zone get ``baseline``.
-    The default rule needs both endpoints inside. ``HazardRule.INTERSECTS`` flags
-    every edge that touches the zone, using the real road shapes when a
-    ``geometry`` (:class:`gravel.EdgeGeometry` aligned with ``graph``, e.g.
-    ``simplify_graph(...).edge_geometry``) is given and straight segments
+    The default rule flags every edge that touches the zone, using the real road
+    shapes when a ``geometry`` (:class:`gravel.EdgeGeometry` aligned with ``graph``,
+    e.g. ``simplify_graph(...).edge_geometry``) is given and straight segments
     otherwise. It flags bridges over a flood zone too, although the deck may stay
-    dry. Returns a float64 array in CSR edge order, ready for
+    dry. ``HazardRule.BOTH_ENDPOINTS`` needs both ends inside. Returns a float64 array in CSR edge order, ready for
     :func:`gravel.stochastic_fragility`.
     """
     return np.asarray(
@@ -81,7 +76,7 @@ def edge_probabilities_from_frame(
     code_probabilities: Mapping[str, float],
     baseline: float = 0.0,
     default_probability: float | None = None,
-    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
 ) -> np.ndarray:
     """Per-edge failure probability from a hazard ``GeoDataFrame``.
