@@ -4,7 +4,7 @@ All notable changes to Gravel are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.1.1] — 2026-12-24
 
 ### Added
 - `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
@@ -30,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the "does not identify" verdict rests on the Halsted closure alone.
 - `REFERENCE.md`, the quick-start and the API pages no longer show loaders or the `hazards` module
   removed in 3.0.0.
+- The README no longer lists Intel (x86_64) macOS wheels, which are not published. Intel Macs build from the
+  source package.
 
 ## [3.1.0] — 2026-07-13
 
