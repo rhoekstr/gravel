@@ -58,19 +58,25 @@ void IncrementalSSSP::propagate(
     const LocalGraph& g,
     const std::unordered_set<uint64_t>& blocked,
     std::vector<Weight>& dist,
-    uint32_t u, uint32_t v, Weight w) {
+    uint32_t u, uint32_t v) {
 
     using Entry = std::pair<Weight, uint32_t>;
     std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> pq;
 
-    auto try_seed = [&](uint32_t node, Weight candidate) {
-        if (candidate < dist[node]) {
-            dist[node] = candidate;
-            pq.push({candidate, node});
+    // Reopen only the directions the graph has: a one-way road must not come back as two-way.
+    auto seed_from = [&](uint32_t from, uint32_t to) {
+        if (dist[from] >= INF) return;
+        for (const auto& e : g.adj[from]) {
+            if (e.to != to) continue;
+            const Weight candidate = dist[from] + e.weight;
+            if (candidate < dist[to]) {
+                dist[to] = candidate;
+                pq.push({candidate, to});
+            }
         }
     };
-    try_seed(v, dist[u] + w);
-    try_seed(u, dist[v] + w);
+    seed_from(u, v);
+    seed_from(v, u);
 
     while (!pq.empty()) {
         auto [d, node] = pq.top(); pq.pop();
@@ -119,7 +125,7 @@ IncrementalSSSP::IncrementalSSSP(
         dist_[si] = sssp(graph_, sources_[si], blocked_);
 }
 
-void IncrementalSSSP::restore_edge(uint32_t u, uint32_t v, Weight w) {
+void IncrementalSSSP::restore_edge(uint32_t u, uint32_t v, Weight /*w*/) {
     blocked_.erase(edge_key(u, v));
 
     for (size_t si = 0; si < sources_.size(); ++si) {
@@ -128,11 +134,7 @@ void IncrementalSSSP::restore_edge(uint32_t u, uint32_t v, Weight w) {
             dist_[si][v] == dist_full_[si][v])
             continue;
 
-        // Check if restored edge can shorten any path from this source
-        bool helps = (dist_[si][u] + w < dist_[si][v]) ||
-                     (dist_[si][v] + w < dist_[si][u]);
-        if (helps)
-            propagate(graph_, blocked_, dist_[si], u, v, w);
+        propagate(graph_, blocked_, dist_[si], u, v);
     }
 }
 

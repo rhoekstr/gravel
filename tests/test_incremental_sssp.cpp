@@ -1,4 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
+#include <random>
 #include "gravel/core/incremental_sssp.h"
 #include "gravel/core/array_graph.h"
 #include <utility>
@@ -144,4 +146,48 @@ TEST_CASE("IncrementalSSSP build_local_graph from ArrayGraph", "[incremental_sss
     REQUIRE(lg.adj[0][0].to == 1);
     REQUIRE(lg.adj[0][0].weight == 10);
     REQUIRE(lg.adj[1].size() == 2);
+}
+
+TEST_CASE("IncrementalSSSP restoring a one-way road keeps it one-way", "[incremental_sssp]") {
+    // 0 -> 1 -> 2 -> 0, plus a direct 0 -> 2. Reopening 1 -> 2 must not create 2 -> 1.
+    LocalGraph g;
+    g.n_nodes = 3;
+    g.adj = {{{1, 50}, {2, 10}}, {{2, 10}}, {{0, 10}}};
+    g.local_to_original = {0, 1, 2};
+
+    IncrementalSSSP engine(g, {0}, {IncrementalSSSP::edge_key(1, 2)});
+    engine.restore_edge(1, 2, 10);
+    REQUIRE(engine.dist(0, 1) == 50);
+    REQUIRE(engine.dist(0, 2) == 10);
+}
+
+TEST_CASE("IncrementalSSSP restores match a fresh computation on random directed graphs",
+          "[incremental_sssp]") {
+    std::mt19937 rng(7);
+    for (int trial = 0; trial < 40; ++trial) {
+        LocalGraph g;
+        g.n_nodes = 25;
+        g.adj.resize(g.n_nodes);
+        for (uint32_t i = 0; i < g.n_nodes; ++i) g.local_to_original.push_back(i);
+        std::vector<std::pair<uint32_t, uint32_t>> roads;
+        for (int i = 0; i < 70; ++i) {
+            const uint32_t u = rng() % g.n_nodes, v = rng() % g.n_nodes;
+            if (u == v) continue;
+            g.adj[u].push_back({v, static_cast<Weight>(1 + rng() % 20)});
+            if (rng() % 2) g.adj[v].push_back({u, static_cast<Weight>(1 + rng() % 20)});
+            roads.push_back({u, v});
+        }
+        std::shuffle(roads.begin(), roads.end(), rng);
+        std::unordered_set<uint64_t> blocked;
+        for (size_t i = 0; i < 25; ++i)
+            blocked.insert(IncrementalSSSP::edge_key(roads[i].first, roads[i].second));
+
+        IncrementalSSSP engine(g, {0, 5}, blocked);
+        for (size_t i = 0; i < 25; ++i) {
+            blocked.erase(IncrementalSSSP::edge_key(roads[i].first, roads[i].second));
+            engine.restore_edge(roads[i].first, roads[i].second, 0);
+            IncrementalSSSP fresh(g, {0, 5}, blocked);
+            REQUIRE(engine.dist_matrix() == fresh.dist_matrix());
+        }
+    }
 }

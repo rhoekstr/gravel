@@ -207,9 +207,12 @@ std::vector<double> run_single_trial(
     const Targets& targets,
     const std::vector<std::vector<Weight>>* dist_full_precomputed = nullptr) {
 
+    // Entries that share a pair of nodes close together, so they reopen only when the last one does.
     std::unordered_set<uint64_t> blocked;
+    std::vector<bool> reopens(k_edges, false);
     for (uint32_t i = 0; i < k_edges; ++i)
-        blocked.insert(IncrementalSSSP::edge_key(removal_order[i].local_u, removal_order[i].local_v));
+        reopens[i] = blocked.insert(IncrementalSSSP::edge_key(
+            removal_order[i].local_u, removal_order[i].local_v)).second;
 
     std::vector<uint32_t> sources = {source_local};
     std::unique_ptr<IncrementalSSSP> sssp_ptr;
@@ -227,7 +230,7 @@ std::vector<double> run_single_trial(
     for (uint32_t i = 0; i < k_edges; ++i) {
         uint32_t restore_idx = k_edges - 1 - i;
         const auto& e = removal_order[restore_idx];
-        sssp.restore_edge(e.local_u, e.local_v, e.weight);
+        if (reopens[restore_idx]) sssp.restore_edge(e.local_u, e.local_v, e.weight);
 
         auto sc = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0], targets);
         curve[i + 1] = sc.isolation_risk;
