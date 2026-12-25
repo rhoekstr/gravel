@@ -244,7 +244,7 @@ County boundaries ──▶ RegionAssignment ──┬──▶ border_edges
 | Location fragility | 200K nodes, MC=20 | ~2.1s |
 | County fragility | 200K nodes, 20 OD pairs | ~0.7s |
 | National pipeline | 3,221 US counties, 60 MC runs | about 2.5 hours |
-| Inter-county pipeline | ~8,547 adjacent pairs | ~22 hours |
+| Inter-county pipeline | 8,551 adjacent pairs | about 7 hours |
 
 Representative figures; see `README.md` for the full benchmark table (including 593K-node graphs).
 
