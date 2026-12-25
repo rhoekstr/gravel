@@ -18,9 +18,8 @@
 
 namespace gravel {
 
-// RegionPair and RegionPairHash are defined in gravel/simplify/reduced_graph.h
-// (moved there during the v2.2 refactor; kept in gravel-simplify since they are
-// generic integer-pair types used by both border edges and reduced graphs).
+// RegionPair and RegionPairHash are defined in gravel/simplify/reduced_graph.h:
+// both border edges and reduced graphs use them.
 
 /// Summary statistics for border edges between a pair of regions.
 struct BorderEdgeSummary {

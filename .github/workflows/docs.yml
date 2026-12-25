@@ -3,6 +3,8 @@ name: Deploy docs to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:       # build only, so a broken page is caught before merging
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "pages"
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
@@ -25,25 +27,24 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install system dependencies
-        run: sudo apt-get update && sudo apt-get install -y doxygen
+      - name: Install libosmium (so the OSM loaders are documented)
+        run: sudo apt-get update && sudo apt-get install -y libosmium2-dev
 
-      - name: Install Sphinx dependencies
-        run: pip install -r docs/requirements.txt
+      # The API pages are generated from the compiled package.
+      - name: Install Gravel and Sphinx
+        run: pip install ".[interop]" -r docs/requirements.txt
 
-      # The C++ extension (_gravel) is not compiled here. Sphinx uses
-      # autodoc_mock_imports = ["_gravel"] in docs/conf.py to document the
-      # Python API surface without needing the compiled module.
-
-      - name: Build docs
-        run: cd docs && make html
+      - name: Build docs (warnings are errors)
+        run: make -C docs html SPHINXOPTS="-W --keep-going"
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/_build/html
 
   deploy:
+    if: github.event_name != 'pull_request'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

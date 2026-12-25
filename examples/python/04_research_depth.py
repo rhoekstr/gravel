@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 2A research depth: capacity weighting, stochastic fragility, cascades.
+"""Research depth: capacity weighting, stochastic fragility, cascades.
 
 Runs on a synthetic graph so it works without OSM data. The commented OSM/floodplain
 sections show how the same tools apply to real hazard-scenario modeling.

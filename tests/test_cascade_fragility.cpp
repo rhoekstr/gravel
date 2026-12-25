@@ -70,9 +70,8 @@ TEST_CASE("Cascade: explicit trigger fails the road both ways", "[cascade]") {
     cfg.trigger_edges = {{0, 1}};
     auto r = cascade_fragility(*g, cfg);
 
-    // The same road given in reverse orientation resolves to the SAME failed set: the trigger now
-    // fails the road both ways, so orientation no longer matters and a reverse-only pair is not
-    // silently dropped (regression: previously only the exact (u,v) direction was masked).
+    // The same road given in reverse orientation resolves to the SAME failed set: the trigger
+    // fails the road both ways.
     auto cfg2 = base_cfg();
     cfg2.alpha = 0.1;
     cfg2.trigger_edges = {{1, 0}};

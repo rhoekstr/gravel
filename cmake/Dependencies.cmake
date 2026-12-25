@@ -11,7 +11,7 @@ include(FetchContent)
 #
 #   1. Developer builds and PyPI wheel builds: no system deps are
 #      installed, so find_package fails and FetchContent falls back to
-#      the git clone. Exactly the pre-3.24 behavior. Unchanged.
+#      the git clone.
 #
 #   2. conda-forge builds: the host environment provides eigen,
 #      nlohmann_json, spectra-cpp, pybind11. find_package succeeds, no
@@ -72,7 +72,7 @@ endif()
 # find_package(Eigen3) resolve fully offline for both our code AND the FetchContent'd
 # Spectra (which does its own find_package(Eigen3) and exports a target linking it). See
 # third_party/eigen/VENDORING.md.
-set(Eigen3_DIR "${CMAKE_SOURCE_DIR}/third_party/eigen/cmake" CACHE PATH "Vendored Eigen3 config" FORCE)
+set(Eigen3_DIR "${PROJECT_SOURCE_DIR}/third_party/eigen/cmake" CACHE PATH "Vendored Eigen3 config" FORCE)
 find_package(Eigen3 3.4 REQUIRED NO_MODULE)
 
 # Spectra 1.0 — header-only Lanczos eigenvalue solver (depends on Eigen).

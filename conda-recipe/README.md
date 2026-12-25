@@ -1,5 +1,8 @@
 # conda-forge recipe
 
+> **Not maintained.** PyPI is the only supported channel. These drafts target 2.2.x and are kept only as a starting
+> point in case the recipe is revived.
+
 Working drafts of the `gravel-fragility` conda-forge recipe, staged
 here before submission to
 [conda-forge/staged-recipes](https://github.com/conda-forge/staged-recipes).

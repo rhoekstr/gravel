@@ -54,7 +54,7 @@ Modules map onto the seven linkable libraries above:
 | `python/bindings.cpp` | pybind11 bindings → the `gravel` module (`python/gravel/__init__.py`) |
 | `python/gravel/interop.py` | pure-Python NetworkX / GeoPandas adapters (`gravel[interop]` extra); `from_geodataframe` snaps nodes via the C++ `graph_from_endpoints` |
 | `python/gravel/_frames.py` | attaches `to_frame()` (pandas, lazy) to the compiled result classes; add a method here when a new result type should convert to a DataFrame |
-| `python/gravel/flow.py` | **flow layer (3.0, experimental)** — demand-driven traffic assignment *on top of* the topological core: deterministic UE (Frank-Wolfe) and stochastic UE (Dial STOCH logit + MSA) with BPR congestion (`assign`), region-wide failure cost (`flow_fragility` → ΔTSTT + stranded demand), and θ-calibration against real closure slowdowns (`calibrate_theta`, speed-primary). Applies to any `(Graph, capacity)` incl. GTFS transit. Real θ under-identified at corridor scale — see [`docs/FLOW_LAYER.md`](docs/FLOW_LAYER.md). Hazard footprints → failure probabilities now live in `gravel.datasets` (the `hazards.py` shim was removed in 3.0) |
+| `python/gravel/flow.py` | **flow layer (experimental)** — demand-driven traffic assignment *on top of* the topological core: deterministic UE (Frank-Wolfe) and stochastic UE (Dial STOCH logit + MSA) with BPR congestion (`assign`), region-wide failure cost (`flow_fragility` → ΔTSTT + stranded demand), and θ-calibration against real closure slowdowns (`calibrate_theta`, speed-primary). Applies to any `(Graph, capacity)` incl. GTFS transit. Real θ under-identified at corridor scale — see [`docs/FLOW_LAYER.md`](docs/FLOW_LAYER.md). Hazard footprints → failure probabilities live in `gravel.datasets` |
 | `python/gravel/viz.py` | fragility results → plot-ready traces + renderers: static (`plot_fragility`), interactive (`interactive_map`), animated (`animate_failure`/`animate_failure_html`), 2-panel `dashboard_html`; hazard-ordered `failure_sequence_from_probabilities`, `connectivity_curve`; `gravel[viz]` extra |
 | `cli/cmd_*.cpp` | command-line tools (`build_graph`, `build_ch`, `batch_fragility`, …) |
 | `tests/test_*.cpp` | Catch2 unit tests (+ `python/tests/` pytest) |
@@ -102,6 +102,7 @@ don't break them without a good reason.
 - **Python** — PEP 8 (ruff); type hints + docstrings on the public API.
 - **Commits** — Conventional Commits, scoped: `feat(location_fragility): …`, `fix(ch_query): …`,
   `perf(bridges): …`. Branch from `main`; each logical change is its own commit; `ctest` green before a PR.
+- **Comments and docs describe the current behavior.** What changed goes in `CHANGELOG.md`, briefly.
 - **The public API is a shipped contract.** Changing it means: update `REFERENCE.md`, add a
   `CHANGELOG.md` "Unreleased" entry, and keep the pybind11 surface in sync. Every feature gets tests.
 
@@ -112,8 +113,10 @@ don't break them without a good reason.
 | **CLAUDE.md** (this) | the module map, the DAG, build/test, conventions |
 | `README.md` | the front-door overview, install, headline performance |
 | `REFERENCE.md` | any public API (functions, types) |
+| `docs/` site (`api/python.md`, `quickstart.md`, `installation.md`) | public Python names — the page lists them by hand, and the build fails on names that are gone |
 | `docs/PRD.md` | architecture / requirements, the DAG rationale |
 | `CHANGELOG.md` | every user-visible change (Keep-a-Changelog, SemVer) |
+| `HIGHLIGHTS.md` | a release with a major feature, algorithm or speedup; written as a benefit, no fixes or tweaks |
 | `CONTRIBUTING.md` | dev setup / style / PR process |
 
 Settled decisions live in these docs — update the doc **in the same change** as the code.

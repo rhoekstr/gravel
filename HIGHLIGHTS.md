@@ -1,0 +1,77 @@
+# Release highlights
+
+The big steps, newest first. Every change, fix and upgrade note is in the
+[changelog](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md).
+
+## 3.2: Realistic hazards, scored by people (December 2026)
+
+- **Measure who gets cut off, not just which intersections.** Weight any isolation score by population, jobs or whatever matters
+  to you.
+- **Catch every road a flood crosses.** Real road shapes are tested against real hazard zones. On narrow floodplains, checking
+  only where roads begin and end misses about half of them.
+- **Close roads the way storms do**, both directions at once.
+- **The full toolkit in Python.** Ensembles, sensitivity analysis, fragility heat maps and data confidence, with one-line
+  conversion to pandas.
+- **A new national table.** All 3,221 US counties, 60 simulated disruptions each, in about 2.5 hours on a laptop.
+
+## 3.0: What a closure costs everyone else (July 2026)
+
+- **Traffic that reroutes and slows down.** `gravel.flow` estimates the region-wide delay when a road closes and drivers adjust.
+  The solver reproduces the published Sioux Falls benchmark. Experimental: its driver-behavior setting is not yet calibrated to
+  real cities.
+- **Works for transit too**, using any city's published schedule.
+
+## 2.8: Rank every edge in a network (July 2026)
+
+- **One call finds the weak points.** For every road or power line, see how much longer the detour gets, or how many places are
+  stranded if there is none.
+- **Built for scale.** Finding every bridge in a 28-million-edge road network takes about 10 seconds.
+
+## 2.7: Beyond roads (July 2026)
+
+- **Power grids, the internet, airlines and transit**, all analyzed with the same tools as roads and loaded in one line.
+- **Transit presets** for New York, Chicago, Boston, Washington and the San Francisco Bay Area.
+
+## 2.6: Hazard data built in (July 2026)
+
+- **From a FEMA flood map to closure risk in two calls.** The same goes for USGS earthquake shaking, the US Drought Monitor and
+  FEMA's National Risk Index.
+- **Results you can cite.** Every download records where it came from and when.
+
+## 2.5: See it fail (July 2026)
+
+- **Interactive maps, animations and shareable dashboards** that show a network coming apart, drawn along the real roads.
+
+## 2.4: Uncertainty and cascades (July 2026)
+
+- **A range, not a single guess.** Give each road its own chance of failing and get the full spread of outcomes.
+- **Road capacity** from OpenStreetMap lanes and road class, to find the links that matter most.
+- **Cascading failure** as an experimental stress test.
+
+## 2.3: At home in Python, on every core (June 2026)
+
+- **Works with NetworkX and GeoPandas** in both directions.
+- **Parallel everywhere.** Macs gained multi-core support, about 4.6 times faster on key analyses, and national runs spread
+  across counties.
+
+## 2.2: Connections between regions (April 2026)
+
+- **How easily are neighboring counties cut off from each other?** A new analysis answers it for any set of regions, state lines
+  included.
+- **`pip install` and go** on Linux, macOS and Windows, with OpenStreetMap support included.
+
+## 2.1: Minutes to seconds (April 2026)
+
+- **County isolation scores in about 2 seconds, down from more than 80 minutes**, thanks to a new shortest-path engine that
+  updates only what changed.
+- **US geography built in**: counties, metro areas, places and urban areas.
+
+## 2.0: Watch a network degrade (December 2025)
+
+- **The degradation curve.** Remove roads one by one, at random or worst first, and see where a region breaks.
+- **Hazard scenarios.** Draw a footprint and compare before and after.
+
+## 1.0: The foundation (September 2025)
+
+- **Shortest paths in microseconds on county road networks**, and the question Gravel is built on: what happens when a road is
+  gone?

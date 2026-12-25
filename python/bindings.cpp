@@ -518,7 +518,7 @@ PYBIND11_MODULE(_gravel, m) {
        py::arg("sample_count") = 100, py::arg("tolerance") = 1e-6,
        "Validate blocked CH query against reference Dijkstra on uncontracted graph");
 
-    // --- v0.3+v0.4: Network-level analysis ---
+    // --- Network-level analysis ---
 
     // Polygon / SubgraphResult
     py::class_<Polygon>(m, "Polygon")
@@ -812,7 +812,7 @@ PYBIND11_MODULE(_gravel, m) {
     }, py::arg("graph"), py::arg("config"),
        "Build CH with custom configuration");
 
-    // --- v0.5: Location Fragility ---
+    // --- Location Fragility ---
 
     // SelectionStrategy must be registered before LocationFragilityConfig which uses it
     py::enum_<SelectionStrategy>(m, "SelectionStrategy")
@@ -890,7 +890,7 @@ PYBIND11_MODULE(_gravel, m) {
           "Compute isolation risk for a location using Dijkstra + incremental SSSP",
           py::call_guard<py::gil_scoped_release>());
 
-    // --- v0.6: Elevation + Closure Risk ---
+    // --- Elevation + Closure Risk ---
 
     py::class_<ElevationData>(m, "ElevationData")
         .def_readonly("node_elevation", &ElevationData::node_elevation)

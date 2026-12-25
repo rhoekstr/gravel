@@ -33,38 +33,44 @@ Assign graph nodes to counties, summarize border edges, compute per-county fragi
 python python/03_county_analysis.py county.osm.pbf counties.geojson
 ```
 
+### More Python examples
+
+| Example | What it shows | Needs |
+|---------|---------------|-------|
+| [04_research_depth.py](python/04_research_depth.py) | Capacity weighting, stochastic failure, cascades | nothing extra |
+| [05_static_viz.py](python/05_static_viz.py) | A static fragility map | `[viz]` |
+| [06_interactive_map.py](python/06_interactive_map.py) | An interactive map saved as HTML | `[viz]` |
+| [07_animate_failure.py](python/07_animate_failure.py) | Animated road failures, for a notebook | `[viz]` |
+| [08_asheville_flood_dashboard.py](python/08_asheville_flood_dashboard.py) | FEMA flood zones and a severed-trips dashboard | `[viz]`, network, an OSM extract |
+| [09_power_grid_multihazard.py](python/09_power_grid_multihazard.py) | Power-grid fragility over FEMA hazard risk | `[datasets]`, network |
+| [10_flow_calibration_chicago.py](python/10_flow_calibration_chicago.py) | Traffic rerouting around a real closure, and what it can't show | network |
+
+Install extras with, for example, `pip install "gravel-fragility[viz]"`.
+
 ## C++ Examples
 
-C++ examples link directly against the Gravel sub-libraries. Build the main project first (`cmake --build build`), then compile each example.
-
-### [01_basic_routing.cpp](cpp/01_basic_routing.cpp)
-Basic routing with synthetic graphs and contraction hierarchy.
+Build all of them from the repository root:
 
 ```bash
-cd cpp
-g++ -std=c++20 -I../../include 01_basic_routing.cpp \
-    -L../../build -lgravel-core -lgravel-ch \
-    -o basic_routing
-./basic_routing
+cmake -S examples/cpp -B build-examples -DCMAKE_BUILD_TYPE=Release
+cmake --build build-examples -j
 ```
 
-### [02_location_fragility.cpp](cpp/02_location_fragility.cpp)
-Location fragility analysis with OSM data. Requires libosmium.
+- **[01_basic_routing.cpp](cpp/01_basic_routing.cpp)**: routing on a synthetic graph. Run `build-examples/basic_routing`.
+- **[02_location_fragility.cpp](cpp/02_location_fragility.cpp)**: isolation risk for a place. Needs libosmium. Run
+  `build-examples/location_fragility county.osm.pbf`.
+- **[test_appalachia.cpp](cpp/test_appalachia.cpp)**: how much simplification shrinks a large region, and what it costs.
+  Needs libosmium. Run `build-examples/simplify_region region.osm.pbf`.
 
-```bash
-cd cpp
-g++ -std=c++20 -I../../include 02_location_fragility.cpp \
-    -L../../build -lgravel -losmium -lz -lbz2 -lexpat \
-    -o location_fragility
-./location_fragility county.osm.pbf
-```
+[`cpp/CMakeLists.txt`](cpp/CMakeLists.txt) also shows how to use Gravel from your own CMake project.
 
 ## National US Pipeline
 
 The full production pipeline lives in `scripts/`:
 
 ```bash
-# Run the national analysis (downloads ~10GB of OSM data, takes ~3 hours)
+# Run the national analysis (downloads ~12GB of OSM data, takes about 2.5 hours
+# plus the downloads)
 python ../scripts/national_fragility.py --output-dir output/
 
 # Visualize the results

@@ -22,13 +22,7 @@ The library is built around contraction hierarchies for fast shortest-path queri
 pip install gravel-fragility
 ```
 
-Binary wheels for Linux (x86_64, aarch64), macOS (arm64), and Windows (AMD64) × Python 3.10–3.13. OSM loading (`gravel.datasets.osm.load`, `OSMConfig`, `SpeedProfile`) ships enabled on every wheel from v2.2.2 onward — no extra system dependencies required.
-
-### conda-forge
-
-Not currently available. The conda-forge feedstock is out of date and does **not** track recent
-releases — install via `pip` (above) for the current version. (If the feedstock is revived, a
-`conda install` path will return here.)
+Binary wheels for Linux (x86_64, aarch64), macOS (arm64), and Windows (AMD64) × Python 3.10–3.13. OSM loading (`gravel.datasets.osm.load`, `OSMConfig`, `SpeedProfile`) ships enabled on every wheel, with no extra system dependencies required.
 
 ### From source
 
@@ -83,7 +77,7 @@ print(f"Reachable nodes: {result.reachable_nodes}")
 print(f"Directional coverage: {result.directional_coverage:.2f}")
 ```
 
-### Datasets (2.7.0)
+### Datasets
 
 ```python
 import gravel
@@ -102,7 +96,7 @@ print(provenance.summary())  # {dataset_id, endpoint, resolved_version, pulled_a
 The hazard fetchers (`nfhl`, `shakemap`, `usdm`, `nri`) require the `gravel[datasets]` extra
 (geopandas + shapely + pyproj); their `edge_probabilities(...)` output feeds `stochastic_fragility`.
 
-### Network substrates (2.7.0)
+### Network substrates
 
 Beyond roads, `gravel.datasets` onboards five infrastructure networks — power grids, internet
 router topology, air routes, and transit — each `load(...)` returning `(Graph, capacity)` where
@@ -134,6 +128,7 @@ bring-your-own-data — no fetcher — per their source licenses.
 
 ```cpp
 #include <gravel/gravel.h>
+#include <gravel/datasets/osm_graph.h>  // needs libosmium
 
 auto graph = gravel::load_osm_graph({"county.osm.pbf", gravel::SpeedProfile::car()});
 auto ch = gravel::build_ch(*graph);
@@ -146,6 +141,9 @@ cfg.monte_carlo_runs = 20;
 auto result = gravel::location_fragility(*graph, ch, cfg);
 std::cout << "Isolation risk: " << result.isolation_risk << "\n";
 ```
+
+In a CMake project, `add_subdirectory(gravel)` and link the `gravel` target, or one of the smaller libraries below. See
+[`examples/cpp`](examples/cpp/CMakeLists.txt).
 
 ## Key Features
 
@@ -165,18 +163,18 @@ Seven independent libraries with a strict dependency DAG — link only what you 
 ### Analysis modules
 
 - **Route fragility** — per-edge replacement path analysis
-- **Location fragility** — isolation risk for a geographic point (new Dijkstra+IncrementalSSSP)
+- **Location fragility** — isolation risk for a geographic point, scored by intersections or by people
 - **County fragility** — composite index combining bridges, connectivity, accessibility, fragility
-- **Scenario fragility** — event-conditional analysis (hazard footprints)
+- **Scenario fragility** — event-conditional analysis (hazard footprints, optionally counting every road that crosses the zone)
 - **Progressive elimination** — degradation curve with Monte Carlo / greedy strategies
 - **Tiled analysis** — spatial fragility fields for visualization
 - **Region assignment** — node-to-polygon mapping (point-in-polygon)
 - **Graph coarsening** — collapse regions into meta-nodes
-- **Research depth (2.4.0)** — capacity-aware importance (HCM PCE from OSM tags), stochastic fragility (Monte Carlo over per-edge failure probabilities, e.g. floodplain / FEMA-NFHL hazards), and experimental Motter–Lai cascading failure — all as disclosed, sweepable inputs
-- **Visualization (2.5.0)** — real per-edge road geometry plus static (`plot_fragility`), interactive (`interactive_map`), and animated (`animate_failure`, self-contained deck.gl HTML) maps via `gravel-fragility[viz]`
-- **Dataset onboarding (2.6.0)** — a unified `gravel.datasets` layer: a queryable catalog (`list()`/`info()`/`summary()`) plus per-dataset submodules with a consistent interface — `osm` and `tiger` loaders, and `nfhl`/`shakemap`/`usdm`/`nri` hazard overlays whose `fetch(...)` returns `(GeoDataFrame, Provenance)` and whose `edge_probabilities(...)` feeds `stochastic_fragility`. Hazard fetchers need the `gravel[datasets]` extra (geopandas + shapely + pyproj)
-- **Network substrates (2.7.0)** — five non-road infrastructure networks in `gravel.datasets`, each `load(...)` returning `(Graph, capacity)`: `gridsfm` and `opfdata` (power grids, capacity in MVA), `caida` (internet router topology), `openflights` (air routes), and `gtfs` (transit, persons/hour capacity), plus the `t100` BTS seat-capacity overlay for air graphs. Fragility analyses run on these graphs and their per-edge capacity, and the topological cascade on the graph structure, exactly like a road graph. The catalog now spans 12 datasets; loaders need only numpy
-- **Flow layer (3.0.0, experimental)** — `gravel.flow`, a demand-driven traffic-assignment layer *on top of* the topological core: stochastic User Equilibrium (BPR congestion + logit route choice), `flow_fragility` for the region-wide delay cost of a failure (ΔTSTT + stranded demand), and a θ-calibration harness against real closure-induced slowdowns. The solver is exact (Sioux Falls) and recovers a known θ synthetically, but **real θ does not identify at corridor scale** — it ships experimental, with the gap and the regional-ODME path documented in [`docs/FLOW_LAYER.md`](docs/FLOW_LAYER.md). The `gravel.datasets.chicago_traffic` adapter and example 10 walk the real-data study. **Breaking:** the 2.6 deprecation shims (`gravel.hazards`, top-level `load_osm_graph`/`load_tiger_*`) are removed — use `gravel.datasets.*`
+- **Research depth** — capacity-aware importance (HCM PCE from OSM tags), stochastic fragility (Monte Carlo over per-edge failure probabilities, e.g. floodplain / FEMA-NFHL hazards), and experimental Motter–Lai cascading failure — all as disclosed, sweepable inputs
+- **Visualization** — real per-edge road geometry plus static (`plot_fragility`), interactive (`interactive_map`), and animated (`animate_failure`, self-contained deck.gl HTML) maps via `gravel-fragility[viz]`
+- **Dataset onboarding** — a unified `gravel.datasets` layer: a queryable catalog (`list()`/`info()`/`summary()`) plus per-dataset submodules with a consistent interface — `osm` and `tiger` loaders, and `nfhl`/`shakemap`/`usdm`/`nri` hazard overlays whose `fetch(...)` returns `(GeoDataFrame, Provenance)` and whose `edge_probabilities(...)` feeds `stochastic_fragility`. Hazard fetchers need the `gravel[datasets]` extra (geopandas + shapely + pyproj)
+- **Network substrates** — five non-road infrastructure networks in `gravel.datasets`, each `load(...)` returning `(Graph, capacity)`: `gridsfm` and `opfdata` (power grids, capacity in MVA), `caida` (internet router topology), `openflights` (air routes), and `gtfs` (transit, persons/hour capacity), plus the `t100` BTS seat-capacity overlay for air graphs. Fragility analyses run on these graphs and their per-edge capacity, and the topological cascade on the graph structure, exactly like a road graph. The catalog now spans 12 datasets; loaders need only numpy
+- **Flow layer (experimental)** — `gravel.flow`, a demand-driven traffic-assignment layer *on top of* the topological core: stochastic User Equilibrium (BPR congestion + logit route choice), `flow_fragility` for the region-wide delay cost of a failure (ΔTSTT + stranded demand), and a θ-calibration harness against real closure-induced slowdowns. The solver is exact (Sioux Falls) and recovers a known θ synthetically, but **real θ does not identify at corridor scale** — it ships experimental, with the gap and the regional-ODME path documented in [`docs/FLOW_LAYER.md`](docs/FLOW_LAYER.md). The `gravel.datasets.chicago_traffic` adapter and example 10 walk the real-data study.
 
 ### Performance
 
@@ -194,10 +192,7 @@ Measured on an Apple M-series laptop, 10 cores, Release build (2026-07-01; see
 | Location fragility (MC=20, 50-mi radius) | 0.11 s | 1.0 s |
 
 The parallel kernels (distance matrix, route fragility) scale ~5× from 1→10 threads on
-this machine. macOS builds only gained working OpenMP in 2.3.0 (Apple Clang needs Homebrew
-`libomp`) and `route_fragility` was parallelized in the same release — so on macOS those two
-rows are roughly **5–9× faster than pre-2.3.0**. Single-threaded operations (load, CH build,
-point queries) are unchanged. Numbers vary by CPU; the `perf_baseline.json` Google-Benchmark
+this machine. On macOS that needs Homebrew `libomp`. Numbers vary by CPU; the `perf_baseline.json` Google-Benchmark
 regression gate is refreshed separately via `gravel_perf`.
 
 At-scale benchmarks:
@@ -206,14 +201,15 @@ At-scale benchmarks:
 
 ## Documentation
 
+- **[HIGHLIGHTS.md](HIGHLIGHTS.md)** — what each big release brought; every change is in the [changelog](CHANGELOG.md)
 - **[REFERENCE.md](REFERENCE.md)** — complete API reference (all functions, all types)
 - **[docs/PRD.md](docs/PRD.md)** — product requirements and architecture
-- **[docs/](docs/)** — full documentation site (also on GitHub Pages)
+- **[Documentation site](https://rhoekstr.github.io/gravel/)** — guides and the Python API (source in [docs/](docs/))
 - **[examples/](examples/)** — Python notebooks and C++ sample programs
 
 ## Example: National US County Analysis
 
-```python
+```bash
 # Run fragility analysis on all ~3,221 US counties
 python scripts/national_fragility.py --output-dir output/
 
@@ -242,18 +238,20 @@ The Great Plains grid-states score lowest — flat land with rectangular road ne
 
 ## Requirements
 
-**Runtime:**
+**From PyPI:** Python 3.10+. NumPy is installed automatically.
+
+**From source:**
 - C++20 compiler (GCC 11+, Clang 14+, MSVC 2022+)
 - CMake 3.24+
 - Python 3.10+ (for bindings)
 
-**Optional:**
+**Optional, from source:**
 - libosmium (for OSM PBF loading)
 - Apache Arrow (for Parquet output)
 
-**Bundled (via CMake FetchContent):**
+**Fetched by CMake:**
 - pybind11
-- Eigen + Spectra
+- Spectra (Eigen is vendored in `third_party/`)
 - nlohmann/json
 - Catch2 (tests)
 

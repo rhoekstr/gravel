@@ -6,48 +6,39 @@
 :caption: Getting Started
 :maxdepth: 2
 
-getting_started
 installation
 quickstart
 ```
 
 ```{toctree}
-:caption: User Guide
-:maxdepth: 2
-
-PRD
-concepts
-pipeline
-```
-
-```{toctree}
-:caption: API Reference
+:caption: Reference
 :maxdepth: 2
 
 api/python
-api/cpp
+reference
 ```
 
 ```{toctree}
-:caption: Examples
+:caption: Design
 :maxdepth: 1
 
-examples/location_fragility
-examples/national_analysis
-examples/scenario_analysis
+PRD
+FLOW_LAYER
 ```
 
 ```{toctree}
 :caption: Project
 :maxdepth: 1
 
-../CHANGELOG
-../CONTRIBUTING
+highlights
+changelog
+contributing
+PUBLISHING
 ```
 
 ## Overview
 
-Gravel is a C++ library with first-class Python bindings that quantifies how vulnerable road networks are to edge failures. It combines contraction-hierarchy routing with replacement-path fragility analysis to produce composite isolation scores for geographic regions.
+Gravel is a C++ library with first-class Python bindings that quantifies how vulnerable road and other infrastructure networks are to edge failures. It combines contraction-hierarchy routing with replacement-path fragility analysis to produce composite isolation scores for geographic regions.
 
 ### Why Gravel?
 
@@ -78,12 +69,16 @@ print(f"Isolation risk: {result.isolation_risk:.3f}")
 
 ## Features
 
-- **Fast CH construction** — 0.7s for 200K-node graphs
-- **Scalable fragility** — ~2s per county at full US scale
-- **Multiple strategies** — Monte Carlo, greedy betweenness, greedy fragility
-- **Geographic awareness** — point-in-polygon region assignment, boundary-aware simplification
-- **US-ready** — TIGER/Line loaders, FIPS crosswalks built-in
-- **Production-grade** — 200+ unit tests, real-world validation
+- **Fast**: a 200,000-node county loads and preprocesses in about a second, and shortest-path queries take microseconds
+- **Several ways to fail a network**: random and worst-first road closures, hazard footprints, per-road closure probabilities
+- **Weighted by people, if you like**: score isolation by who lives there, not just by intersections
+- **Hazards and networks included**: loaders for FEMA flood zones, ShakeMaps, drought and FEMA's risk index, plus power, internet, air and transit networks
+- **US-ready**: Census TIGER boundary loaders and FIPS lookups
+- **Maps**: static, interactive and animated, through `gravel.viz`
+
+Runnable example programs are in the
+[`examples/`](https://github.com/rhoekstr/gravel/tree/main/examples) folder, and scores for every US county are in
+[`data/sample-results/`](https://github.com/rhoekstr/gravel/tree/main/data/sample-results).
 
 ## Indices and tables
 

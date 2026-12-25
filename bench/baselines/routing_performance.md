@@ -1,6 +1,6 @@
 # Routing and Route Fragility Benchmarks
 
-Generated: 2026-07-01 (regenerated for the 2.4.0 cycle)
+Generated: 2026-07-01
 
 ## Hardware & build
 
@@ -36,18 +36,6 @@ Distance matrix (120×120) and `route_fragility` (single 109-edge path), best-of
 | 10 | 0.32 | 5.0× | 0.34 | 5.0× |
 
 Both parallel kernels scale ~5× on 10 cores (memory-bandwidth-bound past ~4 threads).
-
-## What changed since the 2026-04-19 baseline
-
-- **Distance matrix cell:** 5.5 → 0.6 µs (Swain), 6.3 → 1.3 µs (Buncombe).
-- **Route fragility per edge:** ~60 → 13.3 ms (Swain), ~124 → 27.5 ms (Buncombe).
-- Single-threaded ops (load, CH build, point queries) are unchanged.
-
-Cause: macOS gained working OpenMP in 2.3.0 (Apple Clang needs Homebrew `libomp`; the April
-run was effectively serial on macOS), and `route_fragility` was parallelized across path edges
-in the same release. The 1-thread column above reproduces the old serial regime; the 10-thread
-column is what 2.4.0 wheels deliver. Attribution is causal, not hardware variance — the same
-machine shows the full 1→10-thread curve.
 
 ## Detail
 

@@ -21,7 +21,7 @@
 /// Report cascade size as a function of α, not a single α.
 ///
 /// VALIDATION (2.9): this is a topological model, not a physical one. Validated against
-/// solved AC-OPF power flows (scripts/validate_cascade_powerflow.py, docs/PRD.md Phase 5),
+/// solved AC-OPF power flows (scripts/validate_cascade_powerflow.py, docs/PRD.md "Cascade validation"),
 /// edge betweenness — this model's "load" — correlates only weakly with real per-line power
 /// flow (Spearman ρ ≲ 0.35, often ≈ 0), reproducing Hines et al. (Chaos 2010). It therefore
 /// does NOT predict real electrical-grid contingencies and stays experimental; a faithful

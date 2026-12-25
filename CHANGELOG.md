@@ -1,10 +1,19 @@
 # Changelog
 
-All notable changes to Gravel are documented here.
+All notable changes to Gravel are documented here. For the big steps only, see the [highlights](https://github.com/rhoekstr/gravel/blob/main/HIGHLIGHTS.md).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Fixed
+- **Gravel can be included in another CMake project** with `add_subdirectory`. It looked for its bundled Eigen in the
+  other project's folder, and did not pass on its C++20 requirement.
+- `gravel --help` and the CMake project reported version 1.0. They now report the real version.
+
+### Documentation
+- The [documentation site](https://rhoekstr.github.io/gravel/) has a working Python API reference; it was empty before.
+- `REFERENCE.md`, the guides and the examples match the code. Version history now lives only in this file.
 
 ## [3.2.0] — 2026-12-25
 

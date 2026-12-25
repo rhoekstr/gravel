@@ -2,9 +2,7 @@
 //
 // Requires: libosmium
 //
-// Build: g++ -std=c++20 -I../../include 02_location_fragility.cpp \
-//            -L../../build -lgravel -losmium -lz -lbz2 -lexpat \
-//            -o location_fragility
+// Build: see CMakeLists.txt in this folder.
 
 #include <gravel/datasets/osm_graph.h>
 #include <gravel/ch/contraction.h>

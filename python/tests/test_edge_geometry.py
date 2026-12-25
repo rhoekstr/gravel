@@ -1,4 +1,4 @@
-"""Tests for Phase 2B edge geometry: degree-2 contraction preserving each edge's
+"""Tests for edge geometry: degree-2 contraction preserving each edge's
 real polyline, and ``interop.to_geodataframe(..., edge_geometry=...)``.
 
 The core simplify tests need only numpy; the GeoDataFrame tests are skipped

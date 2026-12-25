@@ -15,7 +15,7 @@ Spearman rank correlation between betweenness and real |S| across the lines.
 The honest finding (reproducing Hines et al., *Chaos* 2010, on modern data): the
 correlation is weak — betweenness does **not** track power flow — so the topological
 cascade cannot be presented as a validated physical model of grid contingencies. It
-stays experimental. See docs/PRD.md "Phase 5" for the full verdict.
+stays experimental. See docs/PRD.md "Cascade validation" for the full verdict.
 
 Requires the ``[datasets]`` extra and network access (OPFData GCS bucket). Usage::
 
@@ -165,7 +165,7 @@ def main(cases, n_states=60):
     print("flow solve, which Gravel does not do by design (docs/PRD.md, DD-6). Feeding real")
     print("per-edge robustness (e.g. thermal headroom) into the tolerance cannot rescue a")
     print("load proxy this weak — so 2.10 removed that path and kept the cascade a plain")
-    print("topological stress test. See docs/PRD.md 'Phase 5' and docs/FLOW_LAYER.md.")
+    print("topological stress test. See docs/PRD.md 'Cascade validation' and docs/FLOW_LAYER.md.")
 
 
 if __name__ == "__main__":

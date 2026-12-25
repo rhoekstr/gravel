@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)  # 3.24: FetchContent FIND_PACKAGE_ARGS
-project(Gravel VERSION 1.0.0 LANGUAGES CXX)
+project(Gravel VERSION 3.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -99,6 +99,7 @@ add_library(gravel-core
     src/core/incremental_sssp.cpp
     src/io/mapped_file.cpp
 )
+target_compile_features(gravel-core PUBLIC cxx_std_20)  # passed on to projects that link Gravel
 target_include_directories(gravel-core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>

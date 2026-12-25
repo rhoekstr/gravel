@@ -1,11 +1,7 @@
 """Sphinx configuration for Gravel documentation."""
 
-import os
-import sys
-from pathlib import Path
-
-# Add Python package to path so autodoc can find it
-sys.path.insert(0, str(Path(__file__).parent.parent / "python"))
+# The API pages come from the installed package, compiled extension included:
+#   pip install . -r docs/requirements.txt
 
 project = "Gravel"
 copyright = "2026, Robert Hoekstra"
@@ -35,6 +31,8 @@ myst_enable_extensions = [
     "linkify",
 ]
 
+myst_heading_anchors = 4  # REFERENCE.md links to its own headings
+
 # ============================================================
 # Source files
 # ============================================================
@@ -56,13 +54,11 @@ autodoc_default_options = {
     "exclude-members": "__weakref__",
 }
 autodoc_typehints = "description"
-autodoc_mock_imports = ["_gravel"]  # C++ extension may not be importable during docs build
 
 # ============================================================
 # HTML output
 # ============================================================
 html_theme = "sphinx_rtd_theme"
-html_static_path = ["_static"]
 html_title = "Gravel Documentation"
 
 html_theme_options = {

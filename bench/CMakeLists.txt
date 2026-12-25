@@ -1,4 +1,4 @@
-# Legacy scaling benchmark (no external deps)
+# Scaling benchmark (no external deps)
 add_executable(gravel_bench bench_scaling.cpp)
 target_link_libraries(gravel_bench PRIVATE gravel)
 

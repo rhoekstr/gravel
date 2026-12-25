@@ -242,8 +242,7 @@ from ._gravel import (  # noqa: E402
 )
 
 # OSM loader availability depends on how the extension was built.
-# PyPI wheels from v2.2.2+ ship with OSM enabled on every platform; older
-# wheels and source builds without libosmium will have HAS_OSM = False.
+# PyPI wheels have it; a source build without libosmium has HAS_OSM = False.
 # The supported runtime check is `gravel.HAS_OSM`:
 #
 #     import gravel
@@ -356,7 +355,6 @@ __all__ = [
     "ReducedGraphConfig", "ReducedGraph", "build_reduced_geography_graph",
     "InterRegionFragilityConfig", "InterRegionLevel", "InterRegionPairResult",
     "InterRegionFragilityResult", "inter_region_fragility",
-    # (TIGER loaders + load_osm_graph* live under gravel.datasets since 2.6.)
     # Landmarks + sampling
     "LandmarkData", "precompute_landmarks", "SamplingConfig", "stratified_sample",
     # Snap
