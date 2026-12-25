@@ -30,7 +30,7 @@ Gravel is a C++ library (with Python bindings) for road network routing and vuln
 14. [Geographic Utilities](#14-geographic-utilities)
 15. [CLI Reference](#15-cli-reference)
 16. [Scale Limits and Constraints](#16-scale-limits-and-constraints)
-17. [v2.0 Enhancements](#17-v20-enhancements)
+17. [Further County and Location Analysis](#17-further-county-and-location-analysis)
     - 17.1 [Fragility Distribution Statistics](#171-fragility-distribution-statistics)
     - 17.2 [Directional Asymmetry](#172-directional-asymmetry)
     - 17.3 [Bridge Replacement Cost](#173-bridge-replacement-cost)
@@ -55,7 +55,7 @@ Gravel is a C++ library (with Python bindings) for road network routing and vuln
     - 18.10 [Methodology Notes](#1810-methodology-notes)
 19. [AnalysisContext (Performance Cache)](#19-analysiscontext-performance-cache)
 20. [Performance Optimizations](#20-performance-optimizations)
-21. [Sub-Library Architecture (v2.1)](#21-sub-library-architecture-v21)
+21. [Sub-Library Architecture](#21-sub-library-architecture)
 22. [EdgeSampler](#22-edgesampler-gravelcoreedge_samplerh)
 23. [IncrementalSSSP](#23-incrementalsssp-gravelcoreincremental_sssph)
 24. [RegionAssignment](#24-regionassignment-gravelgeoregion_assignmenth)
@@ -70,9 +70,9 @@ Gravel is a C++ library (with Python bindings) for road network routing and vuln
 33. [Research Depth: Capacity, Stochastic & Cascade](#33-research-depth-capacity-stochastic--cascade)
 34. [Visualizing Results (data bridge)](#34-visualizing-results-data-bridge)
 35. [Edge geometry — real road shape](#35-edge-geometry--real-road-shape-gravelcoreedge_geometryh)
-36. [gravel.datasets — dataset catalog & fetchers (2.6)](#36-graveldatasets--dataset-catalog--fetchers-26)
-    - 36.9 [Network substrates (2.7)](#369-network-substrates-27)
-37. [Flow layer — traffic assignment](#37-flow-layer--traffic-assignment-gravelflow-30-experimental)
+36. [gravel.datasets — dataset catalog & fetchers](#36-graveldatasets--dataset-catalog--fetchers)
+    - 36.8 [Network substrates](#368-network-substrates)
+37. [Flow layer — traffic assignment](#37-flow-layer--traffic-assignment-gravelflow-experimental)
 38. [Synthetic graphs, validation and serialization](#38-synthetic-graphs-validation-and-serialization)
 
 ---
@@ -789,7 +789,7 @@ All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `boundary` | `Polygon` | (required) | Geographic polygon defining the county/region. |
-| `betweenness_samples` | `SampleCount` (reads and assigns as `uint32_t`) | `100` | Source nodes sampled for `betweenness`; 0 = exact, which was the default before 3.2 and dominates the running time on large areas. `composite_index` does not use betweenness, so it is the same either way. Exception: `progressive_fragility` with `GREEDY_BETWEENNESS` ranks roads by this setting, and stays exact unless you assign a value. |
+| `betweenness_samples` | `SampleCount` (reads and assigns as `uint32_t`) | `100` | Source nodes sampled for `betweenness`; 0 = exact, which dominates the running time on large areas. `composite_index` does not use betweenness, so it is the same either way. Exception: `progressive_fragility` with `GREEDY_BETWEENNESS` ranks roads by this setting, and stays exact unless you assign a value. |
 | `od_sample_count` | `uint32_t` | `100` | O-D pairs for route fragility sampling. |
 | `seed` | `uint64_t` | `42` | Random seed. |
 | `weights` | `CountyFragilityWeights` | (see above) | Composite scoring weights. |
@@ -1751,17 +1751,13 @@ For county-level analysis (typically 5,000-50,000 nodes after subgraph extractio
 
 ---
 
-## 17. v2.0 Enhancements
-
-The following features were added in v2.0 to address methodological gaps identified during research use of v1.x. Each section explains the research motivation ("why") alongside the API.
-
----
+## 17. Further County and Location Analysis
 
 ### 17.1 Fragility Distribution Statistics
 
-Defined in `gravel/analysis/county_fragility.h`. New fields on `CountyFragilityResult`.
+Defined in `gravel/analysis/county_fragility.h`. Fields on `CountyFragilityResult`.
 
-**Why:** The v1.x composite index reduces a county's fragility to a single number, but the *shape* of the fragility distribution matters. A county where the median bottleneck ratio is 1.1 but the 99th percentile is 15.0 has a few catastrophically fragile routes hidden inside an otherwise resilient network. These tail routes are precisely the ones that fail during disasters. Percentile fields expose the distribution so researchers can distinguish "uniformly moderate fragility" from "mostly fine with a few catastrophic routes."
+**Why:** The composite index reduces a county's fragility to a single number, but the *shape* of the fragility distribution matters. A county where the median bottleneck ratio is 1.1 but the 99th percentile is 15.0 has a few catastrophically fragile routes hidden inside an otherwise resilient network. These tail routes are precisely the ones that fail during disasters. Percentile fields expose the distribution so researchers can distinguish "uniformly moderate fragility" from "mostly fine with a few catastrophic routes."
 
 #### New Result Fields
 
@@ -1776,8 +1772,6 @@ Defined in `gravel/analysis/county_fragility.h`. New fields on `CountyFragilityR
 These are computed from the `sampled_fragilities` vector and populated automatically by `county_fragility_index()`.
 
 For each route, every road on it is closed in turn (one at a time, with any `blocked_edges` closed throughout), and the bottleneck ratio is the longest detour divided by the intact length. Only roads inside the boundary are used for detours. A parallel road stays open when its twin closes.
-
-**Before 3.2 these were always 1.0** unless `blocked_edges` was set, because no road was actually closed.
 
 **Dead-end access is set aside.** The roads from the origin up to the first one that has a way around it are not closed, and likewise back from the destination. Most trips start or end on such a stretch (`dead_end_fraction`), and closing those roads would put nearly every route at infinity. A trip made up entirely of them counts as having no way around. Dead ends are judged on the intact network, so one that `blocked_edges` creates still counts as damage.
 
@@ -1817,7 +1811,7 @@ if (result.fragility_p99 > 5.0 * result.fragility_p50) {
 
 ### 17.2 Directional Asymmetry
 
-Defined in `gravel/analysis/location_fragility.h`. New fields on `LocationFragilityResult`.
+Defined in `gravel/analysis/location_fragility.h`. Fields on `LocationFragilityResult`.
 
 **Why:** A location with isolation_risk=0.4 might be equally fragile in all directions (uniform risk) or extremely fragile northward but resilient southward (asymmetric risk). For evacuation planning, the difference is critical: asymmetric fragility means some escape directions are far more vulnerable than others. The Herfindahl-Hirschman Index (HHI) of fragility concentration across compass bins quantifies this asymmetry in a single number.
 
@@ -1863,9 +1857,9 @@ if (result.directional_asymmetry > 0.3) {
 
 ### 17.3 Bridge Replacement Cost
 
-Defined in `gravel/simplify/bridges.h`. New field on `BridgeResult` and new function `compute_bridge_costs()`.
+Defined in `gravel/simplify/bridges.h`. A field on `BridgeResult` and the function `compute_bridge_costs()`.
 
-**Why:** In v1.x, bridge analysis was binary: an edge is a bridge or it is not. But a bridge with a 30-second detour around a park is not the same threat as a bridge over a river gorge with no alternative. Replacement cost (the shortest detour when the bridge is removed) bridges the gap between binary bridge detection and actual criticality. A bridge with `replacement_cost = INF` truly disconnects the graph; one with `replacement_cost = 45.0` seconds has a minor detour.
+**Why:** A bridge with a 30-second detour around a park is not the same threat as a bridge over a river gorge with no alternative. Replacement cost (the shortest detour when the bridge is removed) bridges the gap between binary bridge detection and actual criticality. A bridge with `replacement_cost = INF` truly disconnects the graph; one with `replacement_cost = 45.0` seconds has a minor detour.
 
 #### New Result Field
 
@@ -1969,7 +1963,7 @@ std::cout << "Total in filtered graph: " << classification.bridges.size() << "\n
 ### 17.5 Population-Weighted OD Sampling
 
 Defined in `gravel/analysis/od_sampling.h`. A field on `SamplingConfig` and on `CountyFragilityConfig`,
-in C++ and Python. (Before 3.2 the county field was accepted but ignored.) For isolation of a single
+in C++ and Python. For isolation of a single
 place, see `LocationFragilityConfig.node_weights`.
 
 **Why:** Uniform node sampling treats every graph node equally, but road networks have far more nodes along residential cul-de-sacs than near hospitals, shelters, and highway interchanges. This over-represents low-traffic dead-end roads relative to their actual human significance. Population-weighted sampling (using any external importance measure — population density, facility locations, traffic counts) ensures that fragility is measured for the routes that matter most.
@@ -1980,7 +1974,7 @@ place, see `LocationFragilityConfig.node_weights`.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `node_weights` | `vector<double>` | empty | Optional per-node importance weights. When non-empty, must have `graph.node_count()` finite, non-negative entries, at least two of them positive; anything else throws `std::invalid_argument`. Nodes are sampled proportionally to their weight. Higher weight = more likely to be selected as origin or destination. Empty = uniform sampling (v1.x behavior). |
+| `node_weights` | `vector<double>` | empty | Optional per-node importance weights. When non-empty, must have `graph.node_count()` finite, non-negative entries, at least two of them positive; anything else throws `std::invalid_argument`. Nodes are sampled proportionally to their weight. Higher weight = more likely to be selected as origin or destination. Empty = uniform sampling. |
 
 **On `CountyFragilityConfig`:**
 
@@ -2423,7 +2417,7 @@ for (const auto& tile : tiled.tiles) {
 
 Defined in `gravel/datasets/osm_graph.h`.
 
-**Why:** v1.x `load_osm_graph()` discarded all OSM tags after computing edge weights and labels. The only surviving tag data was the `highway` label (collapsed to an integer rank). v2.0 preserves the raw tags -- highway, name, surface, bridge, tunnel, maxspeed, lanes, ref -- as a generic key-value store. This enables downstream analyses (bridge identification, road surface quality, edge confidence scoring) without re-parsing the PBF file.
+**Why:** Edge weights and labels keep only part of what OSM records. This preserves the raw tags -- highway, name, surface, bridge, tunnel, maxspeed, lanes, ref -- as a generic key-value store. This enables downstream analyses (bridge identification, road surface quality, edge confidence scoring) without re-parsing the PBF file.
 
 #### EdgeMetadata
 
@@ -3086,40 +3080,34 @@ This section documents the key performance properties of the major analysis path
 
 ### Algebraic Connectivity — Connected-Component Early Exit
 
-The algebraic connectivity solver (Spectra eigendecomposition) was previously called on subgraphs that were already disconnected, causing 41-second stalls (finding a near-zero eigenvalue in a sparse 195K-node matrix).
+A connectivity check (BFS) runs before any eigensolve. For disconnected graphs, returns 0.0 immediately (correct: a disconnected graph has λ₂ = 0 by definition). For graphs with > 50K nodes, uses a degree-based heuristic rather than the full eigensolve.
 
-**Fix:** BFS connectivity pre-check before any eigensolve. For disconnected graphs, returns 0.0 immediately (correct: a disconnected graph has λ₂ = 0 by definition). For graphs with > 50K nodes, uses a degree-based heuristic rather than the full eigensolve.
-
-| Case | Before | After |
-|------|--------|-------|
-| Disconnected subgraph | 41.7 s | 0.000017 s |
-| Connected, < 50K nodes | ~0.5–2 s | ~0.5–2 s (unchanged) |
-| Connected, > 50K nodes | timeout | heuristic, < 1 ms |
+| Case | Time |
+|------|------|
+| Disconnected subgraph | 0.000017 s |
+| Connected, < 50K nodes | ~0.5–2 s |
+| Connected, > 50K nodes | heuristic, < 1 ms |
 
 ### Accessibility Analysis — Fast Mode for Large Subgraphs
 
 For subgraphs with > 5,000 nodes, accessibility analysis switches from full `route_fragility` per entry-point pair (expensive: one blocked-CH query per path edge per pair) to direct CH distance queries (one query per pair). Reachability fraction is computed exactly; per-edge fragility is omitted in fast mode.
 
-| Case | Before | After |
-|------|--------|-------|
-| Large subgraph (5K+ nodes) | > 10 min | 0.002 s |
-| Small subgraph (< 5K nodes) | < 1 s | < 1 s (unchanged) |
+| Case | Time |
+|------|------|
+| Large subgraph (5K+ nodes) | 0.002 s |
+| Small subgraph (< 5K nodes) | < 1 s |
 
 ### Progressive Elimination — Reverse Incremental SSSP
 
-The original progressive elimination computed a full `county_fragility_index` at each k level, which on large subgraphs cost ~10s per level. See [Section 18.10](#1810-methodology-notes) for the current incremental SSSP algorithm.
-
-| Strategy | Old approach | New approach | Speedup |
-|----------|-------------|--------------|---------|
-| Monte Carlo | `BlockedCHQuery` per OD pair per k level | Incremental SSSP on subgraph | ~50–200× |
-| Greedy Betweenness | `county_fragility_index` × k_max calls | Incremental SSSP on subgraph | 138× (497s → 3.6s at k=50) |
-| Greedy Fragility | `county_fragility_index` × candidates × k | unchanged | — |
+Monte Carlo and greedy betweenness score every k level with one incremental SSSP pass over the subgraph (3.6 s at k = 50 for
+greedy betweenness). Greedy fragility recomputes `county_fragility_index` for each candidate at each k and is far slower. See
+[Section 18.10](#1810-methodology-notes).
 
 ---
 
-## 21. Sub-Library Architecture (v2.1)
+## 21. Sub-Library Architecture
 
-Gravel is organized into sub-libraries with a strict one-directional dependency graph. The CLI and Python bindings link all libraries; consumers building custom pipelines can link only what they need. *v2.6 adds a seventh library, `gravel-datasets`, sitting above `gravel-geo`; the OSM and TIGER loaders were relocated into it (a file/library move — the flat `gravel::` C++ symbols are unchanged).*
+Gravel is organized into sub-libraries with a strict one-directional dependency graph. The CLI and Python bindings link all libraries; consumers building custom pipelines can link only what they need.
 
 ### 21.1 Sub-Library Definitions
 
@@ -3560,7 +3548,7 @@ InterRegionFragilityResult inter_region_fragility(
 
 ## 31. Python Interop & Export
 
-*Added in v2.3.0.* The Python surface gains coordinate/COO accessors, per-edge OSM
+The Python surface has coordinate/COO accessors, per-edge OSM
 metadata, GeoJSON/JSONL export, and adapters to the geo-Python ecosystem. These let you
 build or clean networks in NetworkX, hand the heavy loops to Gravel's C++ core, and
 visualize results through GeoPandas (Folium, kepler.gl, matplotlib).
@@ -3606,8 +3594,6 @@ Returns `(Graph, EdgeMetadata)`. Available only on OSM-enabled builds (`gravel.H
 | `has(key)` / `key in md` | `bool` | Key presence. |
 | `md[key]` | `list[str]` | Same as `get`, raises `KeyError` if absent. |
 
-This supersedes the v2.2.2 note deferring per-edge OSM tag access to a future release.
-
 ### 31.3 GeoJSON / tabular export
 
 | Function | Returns | Notes |
@@ -3648,7 +3634,7 @@ gdf = interop.to_geodataframe(g, metadata=md)  # GeoDataFrame; gdf.explore() -> 
 g2 = interop.from_geodataframe(gdf, weight="weight")
 ```
 
-### 31.5 Results as DataFrames (`to_frame()`, 3.2)
+### 31.5 Results as DataFrames (`to_frame()`)
 
 Needs pandas (`pip install gravel-fragility[interop]`), imported only when one of these is called.
 
@@ -3673,7 +3659,7 @@ Needs pandas (`pip install gravel-fragility[interop]`), imported only when one o
 
 ## 32. Parallelism & Reproducibility
 
-*Added in v2.3.0.* Gravel's compute kernels (fragility, betweenness, distance matrices,
+Gravel's compute kernels (fragility, betweenness, distance matrices,
 `route_fragility` over path edges, Monte Carlo runs) are OpenMP-parallel over their natural
 work axis. CH construction additionally uses `std::thread`. This section covers how to tell
 whether parallelism is active, how to control it, and how to get reproducible numbers.
@@ -3690,7 +3676,7 @@ runs serial — so *check, don't assume*:
 | `gravel.set_max_threads(n)` | Cap the threads (>=1). Used for reproducibility and to avoid oversubscription. |
 
 > **macOS note.** Apple Clang ships no OpenMP runtime; Gravel's CMake locates Homebrew
-> `libomp` (`brew install libomp`). Before v2.3.0 macOS builds were silently serial. If
+> `libomp` (`brew install libomp`). Without it the build is silently serial. If
 > `gravel.HAS_OPENMP` is `False` on macOS, install `libomp` and rebuild.
 
 ### 32.2 Avoiding oversubscription under a process pool
@@ -3734,7 +3720,7 @@ The heavy compute bindings (`build_ch`, `route_fragility`, `batch_fragility`,
 `edge_betweenness`, `kirchhoff_index`, `algebraic_connectivity`, `natural_connectivity`,
 `county_fragility_index`, `location_fragility`, `progressive_fragility`, `scenario_fragility`,
 `inter_region_fragility`, the OSM loaders) release the GIL for the duration of the C++ work.
-A long call no longer blocks the interpreter (Ctrl-C stays responsive), and you can drive
+A long call does not block the interpreter (Ctrl-C stays responsive), and you can drive
 several from a Python `ThreadPoolExecutor`. Note that `set_max_threads` follows OpenMP's
 per-thread semantics, so set it in the same thread that invokes the kernel.
 
@@ -3742,7 +3728,7 @@ per-thread semantics, so set it in the same thread that invokes the kernel.
 
 ## 33. Research Depth: Capacity, Stochastic & Cascade
 
-*Added in v2.4.0.* Modeling depth on top of the topological core. **Design invariant:** capacity
+Modeling depth on top of the topological core. **Design invariant:** capacity
 and failure-probability are **inputs** to `gravel-fragility` (plain arrays); their derivation lives
 in `gravel-geo`/Python. Every constant (PCE, probability, tolerance α) is disclosed and sweepable —
 report covariates as curves/distributions, not single numbers.
@@ -3819,17 +3805,14 @@ An **experimental, purely topological** overload stress test — not a physical 
 - **Experimental & costly** (betweenness per round): use sampled betweenness on large graphs, set
   `BetweennessConfig.deterministic` for reproducibility, and report `cascade_vs_alpha` (which can be
   non-monotone near the transition — a genuine property of the model), not a single α.
-- **Validation (2.9) — this is a topological model, not a physical one.** Validated against solved
+- **Validation — this is a topological model, not a physical one.** Validated against solved
   AC-OPF power flows ([`scripts/validate_cascade_powerflow.py`](https://github.com/rhoekstr/gravel/blob/main/scripts/validate_cascade_powerflow.py),
-  [`docs/PRD.md`](docs/PRD.md) Phase 5), edge betweenness — the model's "load" — tracks real per-line
+  [`docs/PRD.md`](docs/PRD.md) "Cascade validation"), edge betweenness — the model's "load" — tracks real per-line
   power flow only weakly (Spearman ρ ≲ 0.35, often ≈ 0; critical-line overlap at/below chance),
   reproducing Hines et al. (*Chaos* 2010). It therefore does **not** predict real grid contingencies
   and stays experimental; a faithful grid model would need a power-flow solve, out of scope by design
   (DD-6). Read the output as a structural what-if, not a forecast.
-- **2.10 simplification.** The `PCE_WEIGHTED` capacity source and its `edge_pce` input were removed —
-  they reweighted the *tolerance*, not the *load*, dressing the topological model in capacity-looking
-  inputs without making it physical. The model is now honestly one thing: classic betweenness-tolerance
-  Motter–Lai. For demand-driven congestion cascades (probabilistic rerouting under capacity, with real
+- For demand-driven congestion cascades (probabilistic rerouting under capacity, with real
   slow-down delay rather than binary blockage), see the separate flow layer,
   [`docs/FLOW_LAYER.md`](docs/FLOW_LAYER.md).
 
@@ -3881,7 +3864,7 @@ res = gravel.stochastic_fragility(g, ch, idx, probs, gravel.StochasticFragilityC
 
 ## 34. Visualizing Results (data bridge)
 
-*Added in v2.4.0 (Tier 0); static rendering in v2.5.0 (Tier 1).* `gravel.viz` turns a fragility
+`gravel.viz` turns a fragility
 result into a per-edge column (**Tier 0, the data bridge**) and renders it as a static map
 (**Tier 1**). Interactive/animated maps (Tier 2) arrive later. Pure Python; the GeoDataFrame path
 needs `[interop]`, static rendering also needs `[viz]` (matplotlib), the array helpers need only numpy.
@@ -3969,7 +3952,7 @@ a large file — a deliberate share/export artifact, not a live analysis view.
 viz.animate_failure_html(g, prog, "failure.html")   # open in any browser, press play
 ```
 
-**Hazard-driven scenarios & the dashboard (v2.5.0).** A removal *order* need not come from a greedy
+**Hazard-driven scenarios & the dashboard.** A removal *order* need not come from a greedy
 run — `failure_sequence_from_probabilities(probs, *, limit=None, stages=None, seed=0,
 exposure_order=False)` turns a per-edge hazard probability (e.g. `flood_edge_probabilities`) into a
 `failure_round` array: a seeded stochastic realization by default (worst-exposure ordered), or
@@ -4009,9 +3992,9 @@ floodplain, where a straight chord can misrepresent which roads sit in the hazar
 
 ## 35. Edge geometry — real road shape (`gravel/core/edge_geometry.h`)
 
-*Added in v2.5.0.* OSM loads one graph edge per way segment, so a raw graph already carries full road
-shape as chains of degree-2 nodes. Simplification collapses those chains for speed, which used to
-discard the shape. With `emit_geometry` it is preserved, so a *simplified* graph can still be drawn
+OSM loads one graph edge per way segment, so a raw graph already carries full road
+shape as chains of degree-2 nodes. Simplification collapses those chains for speed;
+with `emit_geometry` the shape is preserved, so a *simplified* graph can still be drawn
 along the real road.
 
 | Symbol | What |
@@ -4034,22 +4017,18 @@ gdf = gravel.interop.to_geodataframe(res.graph, edge_geometry=res.edge_geometry)
 gdf.plot()  # edges follow the real road, not straight lines
 ```
 
-## 36. gravel.datasets — dataset catalog & fetchers (2.6)
+## 36. gravel.datasets — dataset catalog & fetchers
 
-*Added in v2.6.0.* `gravel.datasets` is the single front door to every natively-supported dataset: an
+`gravel.datasets` is the single front door to every natively-supported dataset: an
 **info-pull** catalog that says what each source *is* (and what it provides, and how to cite it), plus
 per-dataset submodules with a consistent load/fetch interface. The catalog metadata is authoritative in
 the C++ core (`gravel-core`); the Python layer annotates runtime availability and renders it. The hazard
-fetchers need the new `gravel[datasets]` extra (`pip install gravel-fragility[datasets]`: geopandas +
+fetchers need the `gravel[datasets]` extra (`pip install gravel-fragility[datasets]`: geopandas +
 shapely + pyproj); `osm.load` needs an OSM-enabled build (`gravel.HAS_OSM`); `tiger.*` needs only the
 core wheel.
 
-**Architecture note.** v2.6 adds a seventh linkable library, `gravel-datasets` (§21), sitting above
-`gravel-geo`. The OSM loader (from `gravel-geo`), the TIGER loader (from `gravel-us`), and the new
-dataset catalog were relocated into it via `git mv` (history preserved). The C++ symbols are **unchanged**
-and still in the flat `gravel::` namespace (`gravel::load_osm_graph`, `gravel::load_tiger_counties`,
-`gravel::dataset_catalog`) — a file/library relocation, not an API break. The hazard point-in-polygon
-kernel (`edges_in_polygon` / `hazard_edge_probabilities`, §17.6) did **not** move; it stays in
+**Where the code lives.** The loaders and the catalog are in the `gravel-datasets` library (§21), in the flat `gravel::`
+namespace. The hazard point-in-polygon kernel (`edges_in_polygon` / `hazard_edge_probabilities`, §17.6) is in
 `gravel-fragility`.
 
 ### 36.1 Info-pull (catalog)
@@ -4070,9 +4049,9 @@ entry = ds.info("shakemap")        # one Dataset (KeyError if unknown)
                                    #  'gridsfm', 'opfdata', 'caida', 'openflights', 'gtfs', 't100']
 ```
 
-The catalog has **twelve** datasets (as of 2.7): `osm` (network / road), `tiger` (boundary /
+The catalog has **twelve** datasets: `osm` (network / road), `tiger` (boundary /
 administrative), the four hazard overlays `nfhl` / `shakemap` / `usdm` / `nri`, the five network
-substrates `gridsfm` / `opfdata` / `caida` / `openflights` / `gtfs` (§36.9), and the `t100` capacity
+substrates `gridsfm` / `opfdata` / `caida` / `openflights` / `gtfs` (§36.8), and the `t100` capacity
 overlay.
 
 ### 36.2 Dataset (catalog-entry wrapper)
@@ -4178,7 +4157,7 @@ extra (geopandas).
 
 | Fetcher | `fetch(...)` first arg | Source / version axis | Default probability table |
 |---------|------------------------|-----------------------|---------------------------|
-| `nfhl` | `bbox=(min_lon, min_lat, max_lon, max_lat)` | FEMA National Flood Hazard Layer (ArcGIS); `effective_date`. Relocated from `gravel.hazards`. | `EVENT_CLOSURE` (design-flood), or `ANNUAL_PROBABILITY` (annual exceedance) keyed on `FLD_ZONE`. |
+| `nfhl` | `bbox=(min_lon, min_lat, max_lon, max_lat)` | FEMA National Flood Hazard Layer (ArcGIS); `effective_date`. | `EVENT_CLOSURE` (design-flood), or `ANNUAL_PROBABILITY` (annual exceedance) keyed on `FLD_ZONE`. |
 | `shakemap` | `event_id` (or a `bbox`/time search) with `version=`/`source=` | USGS ShakeMap via ComCat; `event_id+version`. | `MMI_CLOSURE` keyed on the MMI band (floor 1..10). `shakemap.available_versions(event_id)` lists the versions to choose from. |
 | `usdm` | `date` (snapped to the USDM valid **Tuesday**) | US Drought Monitor (NDMC ArcGIS, current week only); `weekly_date`. | `DROUGHT_FAILURE` keyed on `DM` (0..4). Weak, secondary hazard — defaults deliberately tiny. |
 | `nri` | `geography="county"` (or `"tract"`) | FEMA National Risk Index (ArcGIS); annualized baseline (`release_version`). | `RISK_CLOSURE` keyed on the composite `RISK_RATNG` rating. `nri.risk_color(rating)` gives a fill color for maps. |
@@ -4234,33 +4213,10 @@ Deliberately **not** full lineage: just enough to cite the pull in a methods sec
 | `to_json(**kwargs)` | `str` | Record as JSON (`**kwargs` forwarded to `json.dumps`). |
 | `summary()` | `str` | One-line human-readable citation (`"{id}: {version} from {endpoint} @ {pulled_at}"`; also `str(prov)`). |
 
-### 36.8 Removed in 3.0 (migration map)
+### 36.8 Network substrates
 
-The 2.6 relocation left back-compat shims (deprecated since 2.6). They were **removed in Gravel 3.0** —
-the old names below no longer exist. Migrate to their `gravel.datasets` replacements:
-
-| Deprecated | Replacement |
-|------------|-------------|
-| `gravel.load_osm_graph` | `gravel.datasets.osm.load` |
-| `gravel.load_osm_graph_with_metadata` | `gravel.datasets.osm.load_with_metadata` |
-| `gravel.load_tiger_counties` | `gravel.datasets.tiger.counties` |
-| `gravel.load_tiger_states` | `gravel.datasets.tiger.states` |
-| `gravel.load_tiger_cbsas` | `gravel.datasets.tiger.cbsas` |
-| `gravel.load_tiger_places` | `gravel.datasets.tiger.places` |
-| `gravel.load_tiger_urban_areas` | `gravel.datasets.tiger.urban_areas` |
-| `gravel.hazards.fetch_nfhl_flood_zones(bbox)` | `gravel.datasets.nfhl.fetch(bbox)[0]` (new `fetch` returns `(gdf, provenance)`) |
-| `gravel.hazards.flood_edge_probabilities` | `gravel.datasets.nfhl.edge_probabilities` |
-| `gravel.hazards.hazard_edge_probabilities` | `gravel.hazard_edge_probabilities` (3.2; `gravel.datasets._hazard.hazard_edge_probabilities` before that, still valid) |
-| `gravel.hazards.nfhl_zone_color` | `gravel.datasets.nfhl.zone_color` |
-| `gravel.hazards.NFHL_EVENT_CLOSURE` / `NFHL_ANNUAL_PROBABILITY` | `gravel.datasets.nfhl.EVENT_CLOSURE` / `.ANNUAL_PROBABILITY` |
-| `gravel.hazards.NFHL_ENDPOINT` / `NFHL_FLOOD_ZONE_LAYER` | `gravel.datasets.nfhl.ENDPOINT` / `.FLOOD_ZONE_LAYER` |
-| `gravel.hazards.NFHL_ZONE_COLORS` / `NFHL_DEFAULT_ZONE_COLOR` | `gravel.datasets.nfhl.ZONE_COLORS` / `._DEFAULT_ZONE_COLOR` |
-
-### 36.9 Network substrates (2.7)
-
-*Added in v2.7.0.* Gravel's fragility and cascade analyses were never road-specific — any graph with an
-optional per-edge capacity works. v2.7 adds five **alternative network substrates** (realizing PRD
-"Phase 4 — Alternative network substrates") plus an airline capacity overlay, all under
+Gravel's fragility and cascade analyses are not road-specific — any graph with an
+optional per-edge capacity works. There are five **alternative network substrates** plus an airline capacity overlay, all under
 `gravel.datasets`. Each substrate loads to the same `(Graph, capacity)` shape a road graph does, so it
 drops straight into `build_ch` / fragility / `stochastic_fragility` / cascade. The network loaders need
 only numpy; the fetchers use stdlib `urllib` (`gridsfm` optionally `huggingface_hub`; `gtfs` needs a
@@ -4285,7 +4241,7 @@ collapse_parallel, drop_codeshare, node_iata*)`, `load_caida_itdk(ItdkConfig)`,
 `load_gtfs_network(GtfsConfig)`. The `ItdkConfig` and `GtfsConfig` (+ `GtfsCapacityModel`) structs below
 are bound too.
 
-#### 36.9.1 Loaders (`gravel.datasets.{gridsfm, opfdata, caida, openflights, gtfs}`)
+#### 36.8.1 Loaders (`gravel.datasets.{gridsfm, opfdata, caida, openflights, gtfs}`)
 
 Every submodule exposes `load(...) -> (Graph, capacity)` — `Graph` is the usual `ArrayGraph`, `capacity`
 a `float64[edge_count]` numpy array in CSR edge order (empty when the substrate has no native capacity).
@@ -4323,7 +4279,7 @@ feed, prov = ds.gtfs.fetch_city("nyc", "data/nyc")   # keyless
 g, cap = ds.gtfs.load(feed)                            # stops -> nodes, hops -> edges (persons/hr)
 ```
 
-#### 36.9.2 Config structs (`ItdkConfig`, `GtfsConfig`, `GtfsCapacityModel`)
+#### 36.8.2 Config structs (`ItdkConfig`, `GtfsConfig`, `GtfsCapacityModel`)
 
 Bound alongside the loaders. `caida.load` / `load_caida_itdk` take an `ItdkConfig`; `gtfs.load` /
 `load_gtfs_network` take a `GtfsConfig`.
@@ -4349,7 +4305,7 @@ Bound alongside the loaders. `caida.load` / `load_caida_itdk` take an `ItdkConfi
 `GtfsCapacityModel` is the per-mode nominal-capacity table (persons per vehicle by GTFS route type)
 that, combined with `window_hours`, yields the schedule-derived persons/hour capacity on each edge.
 
-#### 36.9.3 T-100 airline capacity overlay (`gravel.datasets.t100`)
+#### 36.8.3 T-100 airline capacity overlay (`gravel.datasets.t100`)
 
 An `ATTRIBUTE_OVERLAY` (catalog kind), **not** a graph source: it carries seat/passenger capacity for the
 `openflights` air network. Bring-your-own CSV — a BTS T-100 Segment export from BTS TranStats (US
@@ -4368,7 +4324,7 @@ t100 = ds.t100.load("T_T100_SEGMENT.csv", value_field="SEATS")   # {(origin, des
 seat_cap = ds.t100.edge_capacity(g, iata, t100)                  # float64[edge_count], CSR order
 ```
 
-### 36.10 Chicago Traffic Tracker (`gravel.datasets.chicago_traffic`, 3.0)
+### 36.9 Chicago Traffic Tracker (`gravel.datasets.chicago_traffic`)
 
 Open bus-probe arterial congestion for Chicago (City of Chicago Traffic Tracker). Speed is of vehicles
 *moving through* a segment, not a volume; the no-data sentinel is **`-1`** (no probe that interval),
@@ -4385,7 +4341,7 @@ dark), not speed 0. Coverage is bus-served arterials only. Stdlib `urllib`; no k
 `ATTRIBUTION` names the required City-of-Chicago credit. `GRAVEL_CHICAGO_ENDPOINT` overrides the host.
 See `examples/python/10_flow_calibration_chicago.py` for the end-to-end calibration study.
 
-## 37. Flow layer — traffic assignment (`gravel.flow`, 3.0, **experimental**)
+## 37. Flow layer — traffic assignment (`gravel.flow`, **experimental**)
 
 A demand-driven traffic-assignment layer *on top of* the topological core (outside DD-6): it consumes
 any `(Graph, capacity)` — road, transit (`gtfs.load`), or synthetic — plus an O-D `demand` dict and

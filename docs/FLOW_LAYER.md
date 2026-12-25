@@ -9,7 +9,7 @@ alongside the 2.10 cascade cleanup; study results added 2026-12-24.*
 
 ## Purpose, and where this sits
 
-The topological cascade (`cascade_fragility`, Phase 2A) answers *structural* what-ifs: remove an edge,
+The topological cascade (`cascade_fragility`) answers *structural* what-ifs: remove an edge,
 recompute betweenness, see what overloads. The 2.9 validation showed why it can't be more than that —
 betweenness is not a physical flow, and a threshold-trip rule is the wrong ontology for roads, which
 **slow down** under load rather than binary-trip.

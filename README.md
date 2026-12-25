@@ -22,7 +22,7 @@ The library is built around contraction hierarchies for fast shortest-path queri
 pip install gravel-fragility
 ```
 
-Binary wheels for Linux (x86_64, aarch64), macOS (arm64), and Windows (AMD64) × Python 3.10–3.13. OSM loading (`gravel.datasets.osm.load`, `OSMConfig`, `SpeedProfile`) ships enabled on every wheel from v2.2.2 onward — no extra system dependencies required.
+Binary wheels for Linux (x86_64, aarch64), macOS (arm64), and Windows (AMD64) × Python 3.10–3.13. OSM loading (`gravel.datasets.osm.load`, `OSMConfig`, `SpeedProfile`) ships enabled on every wheel, with no extra system dependencies required.
 
 ### From source
 
@@ -192,10 +192,7 @@ Measured on an Apple M-series laptop, 10 cores, Release build (2026-07-01; see
 | Location fragility (MC=20, 50-mi radius) | 0.11 s | 1.0 s |
 
 The parallel kernels (distance matrix, route fragility) scale ~5× from 1→10 threads on
-this machine. macOS builds only gained working OpenMP in 2.3.0 (Apple Clang needs Homebrew
-`libomp`) and `route_fragility` was parallelized in the same release — so on macOS those two
-rows are roughly **5–9× faster than pre-2.3.0**. Single-threaded operations (load, CH build,
-point queries) are unchanged. Numbers vary by CPU; the `perf_baseline.json` Google-Benchmark
+this machine. On macOS that needs Homebrew `libomp`. Numbers vary by CPU; the `perf_baseline.json` Google-Benchmark
 regression gate is refreshed separately via `gravel_perf`.
 
 At-scale benchmarks:

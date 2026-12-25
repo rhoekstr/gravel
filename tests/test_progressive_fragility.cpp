@@ -111,7 +111,7 @@ TEST_CASE("Progressive greedy fragility picks highest-impact edge", "[progressiv
         CHECK(result.curve[0].mean_composite == score);
         CHECK(result.curve[1].mean_composite >= score);
         CHECK(result.curve[2].mean_composite >= result.curve[1].mean_composite - 1e-12);
-        CHECK(result.auc_excess < score);  // no longer counts the starting score as damage
+        CHECK(result.auc_excess < score);  // the starting score is not damage
     }
 }
 

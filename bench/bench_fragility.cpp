@@ -28,7 +28,7 @@ using namespace gravel;
 // Scale tiers (proxy graphs — CH construction is not yet parallelized):
 //   County:  10K nodes  → 100x100 grid (CH build ~1.5s)
 //   State:   50K nodes  → 224x224 grid (CH build ~19s)
-// Full-scale benchmarks (S2-1.1 targets) require parallel CH (v0.4).
+// Full-scale benchmarks require parallel CH.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -397,7 +397,7 @@ static void BM_ValidateFragility_County(benchmark::State& state) {
 BENCHMARK(BM_ValidateFragility_County)->Unit(benchmark::kMillisecond)->Iterations(3);
 
 // ===========================================================================
-// v0.5-v0.9: Spectral metrics, betweenness, landmarks, filter pipeline
+// Spectral metrics, betweenness, landmarks, filter pipeline
 // ===========================================================================
 
 static void BM_AlgebraicConnectivity_County(benchmark::State& state) {

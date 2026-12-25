@@ -11,7 +11,7 @@ include(FetchContent)
 #
 #   1. Developer builds and PyPI wheel builds: no system deps are
 #      installed, so find_package fails and FetchContent falls back to
-#      the git clone. Exactly the pre-3.24 behavior. Unchanged.
+#      the git clone.
 #
 #   2. conda-forge builds: the host environment provides eigen,
 #      nlohmann_json, spectra-cpp, pybind11. find_package succeeds, no

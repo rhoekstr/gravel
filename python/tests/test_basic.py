@@ -104,13 +104,13 @@ def test_osm_imports_available():
     """If OSM is built, all expected names should be importable."""
     assert hasattr(gravel, "SpeedProfile")
     assert hasattr(gravel, "OSMConfig")
-    assert hasattr(gravel.datasets.osm, "load")  # OSM loader lives under gravel.datasets since 2.6
+    assert hasattr(gravel.datasets.osm, "load")
 
 
 def test_bindings_keep_alive_from_temporaries():
     """Regression: EdgeSampler and BlockedCHQuery store the graph/CH by raw reference.
     Constructing them from temporaries then collecting the temporaries must not
-    use-after-free (previously crashed: the bindings lacked py::keep_alive)."""
+    use-after-free."""
     import gc
 
     s = gravel.EdgeSampler(gravel.make_grid_graph(30, 30))  # temporary Graph

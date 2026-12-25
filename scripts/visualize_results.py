@@ -142,7 +142,7 @@ fig.update_geos(
 fig.update_layout(
     title=dict(
         text="<b>US County Road Network Isolation Risk</b><br>"
-             "<sub>Gravel v2.1 — Dijkstra + IncrementalSSSP fragility analysis</sub>",
+             "<sub>Gravel — Dijkstra + IncrementalSSSP fragility analysis</sub>",
         x=0.5,
         xanchor="center",
     ),

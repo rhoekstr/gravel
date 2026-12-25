@@ -2,7 +2,7 @@
 
 Gravel is distributed on **PyPI**. Binary wheels ship for Linux (x86_64, aarch64),
 macOS (arm64), and Windows (AMD64) across Python 3.10–3.13, **with OSM loading built
-in** (libosmium is bundled into the wheels from v2.2.2 onward — no system libraries
+in** (libosmium is bundled into the wheels, so no system libraries
 required).
 
 > **conda-forge is not currently a supported channel.** The feedstock is stale; install

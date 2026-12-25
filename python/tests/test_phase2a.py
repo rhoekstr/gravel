@@ -1,4 +1,4 @@
-"""Phase 2A research-depth tests: capacity model, capacity-aware betweenness,
+"""Research-depth tests: capacity model, capacity-aware betweenness,
 stochastic fragility, and Motter-Lai cascade.
 
 The capacity-derivation test needs OSM metadata (EdgeMetadata comes from

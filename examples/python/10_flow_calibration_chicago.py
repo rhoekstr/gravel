@@ -12,7 +12,7 @@ The pipeline (all from ``gravel``):
      observed diversion would feed. This script measures the diversion signal and reports the verdict;
      the full corridor calibration (routed O-D seed + capacities) is in ``docs/FLOW_LAYER.md``.
 
-**The finding (honest verdict, v3.0).** On a corridor-scale network, ``theta`` does **not** identify
+**The finding .** On a corridor-scale network, ``theta`` does **not** identify
 from open speed data: the model reproduces the *average* congestion but not *which* alternates absorbed
 the diverted traffic, at any ``theta`` (pattern correlation ~0, flat error curve). The full study
 (``docs/FLOW_LAYER.md``) traces this to **boundary effects** — real traffic reroutes *around* a 1-2 km
@@ -83,7 +83,7 @@ def main() -> None:
     obs_arr = np.array(observed)
     print(f"\n3. Observed extra-slowdown: mean {obs_arr.mean():.3f}, spread {obs_arr.std():.3f} "
           f"over {len(obs_arr)} segments — the signal calibrate_theta fits against.")
-    print("   VERDICT (v3.0): flow layer ships EXPERIMENTAL. Solver is exact (Sioux Falls) and recovers")
+    print("   VERDICT: the flow layer is EXPERIMENTAL. Solver is exact (Sioux Falls) and recovers")
     print("   a known theta on synthetic data, but real theta does NOT identify at corridor scale —")
     print("   it needs regional-scale ODME (docs/FLOW_LAYER.md, Phase F3). This script shows that gap.")
 

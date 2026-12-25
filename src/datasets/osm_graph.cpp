@@ -25,7 +25,6 @@ namespace gravel {
 
 namespace {
 
-// Wrapper for backward compatibility with existing call sites
 double haversine(double lat1, double lon1, double lat2, double lon2) {
     return haversine_meters({lat1, lon1}, {lat2, lon2});
 }
