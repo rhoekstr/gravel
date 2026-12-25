@@ -1,8 +1,9 @@
 # Gravel Flow Layer — Design Spec (Stochastic User Equilibrium)
 
-*Design document. Status: **proposed, not implemented.** Companion to [`PRD.md`](PRD.md); adopts its
-house style (DD-N decision records + phased roadmap). Revision: 2026-07-10, drafted alongside the 2.10
-cascade cleanup.*
+*Design document. Status: **shipped in 3.0.0, public but experimental** — the solver is validated, real-data
+θ calibration is not (see "Calibration study" below). Companion to
+[`PRD.md`](PRD.md); adopts its house style (DD-N decision records + phased roadmap). Drafted 2026-07-10
+alongside the 2.10 cascade cleanup; study results added 2026-12-24.*
 
 ---
 
@@ -85,7 +86,7 @@ which is the θ→∞ cousin and remains available as an option).
 ## Architecture
 
 A pure-Python **`gravel.flow`** submodule, shipped in the gravel wheel but gated behind a `[sue]` pip
-extra, mirroring the existing `viz` / `interop` / `hazards` consumer-layer precedent: eager
+extra, mirroring the existing `viz` / `interop` / `datasets` consumer-layer precedent: eager
 `from . import _gravel`, `numpy` at top, any heavier dependency lazy-imported through a local
 `_require(module, extra="sue")`. Gravel never depends on `gravel.flow`; the dependency points only one
 way. (If a cleaner separation is ever wanted, the same module lifts out to a standalone `gravel-flow`
@@ -264,6 +265,58 @@ ships — the solver, the harness, and an honest verdict naming the gap — exac
 cascade study and a non-graduation. A validated model and a well-characterized failure are both real
 results; a plausible-looking map is neither.
 
+**Outcome:** Tier 1 passed, Tier 2 did not. 3.0.0 shipped the layer as experimental.
+
+---
+
+## Calibration study (Chicago, July 2026)
+
+The Tier 2 attempt on open data. Two closures were found from Chicago Traffic Tracker speeds alone (a
+segment goes dark while a neighbor slows): **Halsted SB, Aug 5–15 2025** for fitting, and **Cermak WB,
+Aug 1–3 2025** as the intended out-of-sample test.
+
+**Attempt 1 — speed, corridor graph.** A 70-edge Halsted corridor, 11 alternates that slowed by up to
+11%. The error was the same (RMSE 0.059) at every θ from 0.05 to 3.0, and the model predicted no extra
+slowdown on the leading alternates. Loading only Halsted through-traffic and loading every boundary pair
+uniformly gave the same result: without a realistic O-D pattern, diverted traffic never re-congests an
+alternate, so θ has nothing to act on.
+
+**Attempt 2 — vehicle counts, OSM network.** OSM roads with HCM capacities, an O-D seed routed from
+Chicago ride-hail trips, and daily counts from the city's traffic cameras as the observable.
+
+| | Halsted (fit) | Cermak (test) |
+|---|---|---|
+| Subgraph | 19,367 nodes / 35,343 edges | 14,455 nodes / 28,480 edges |
+| Cameras matched | 126 | 65 |
+| Mean v/c reached (target 0.70) | 0.70 | **0.39** |
+| RMSE across θ = 0.05–3.0 | 0.048–0.098, lowest at θ = 0.10 | 0.96–1.16, lowest at θ = 0.05 |
+| Predicted vs. observed correlation | −0.07 to +0.18 | −0.02 |
+
+**Verdict: θ does not identify at corridor scale.** On Halsted the model could match the average size of
+the change but not *which* streets absorbed the traffic. Likely reasons: real traffic reroutes around a
+1–2 km corridor on paths the model does not contain; ride-hail trips are a biased sample of car demand;
+the signal is small (roughly ±5–7% in daily counts); and the modeled closure (195 edges) was coarser than
+the real one.
+
+**The Cermak leg is weak evidence.** Its demand scale stopped at the upper limit of the search (50×), so
+the network never reached the target load. It neither confirms nor refutes the Halsted result, and a
+rerun should widen that limit first. The verdict rests on Halsted.
+
+The study scripts were research code and are not in the repository; example 10 reproduces the
+closure-detection and speed-measurement steps only.
+
+### Path to graduation: regional scale (not started)
+
+Put the rerouting inside the model instead of outside its boundary:
+
+1. **Network** — the full Chicago road network, not a corridor.
+2. **Demand** — the regional planning agency's (CMAP) zone-to-zone trip tables as the starting matrix.
+3. **Adjustment** — Spiess (1990) gradient O-D matrix estimation (ODME) against all camera counts.
+4. **Test** — hold out whole closures. ODME has enough freedom to absorb a wrong θ, so a good fit to
+   counts alone is not evidence that θ is right.
+
+This is a research project, and it needs a decision on approach before any code.
+
 ---
 
 ## Key Design Decisions
@@ -335,8 +388,8 @@ speculative framework ahead of need.
 Frank-Wolfe + BPR, using the one-to-many `dijkstra()` for all-or-nothing loading (`gravel/flow.py`).
 Ships `load_tntp` for standard benchmark networks. **Exit criterion met:** reproduces the published
 **Sioux Falls** UE solution (MAPE ≈ 0.04%, correlation ≈ 1.0000). The stochastic (logit) generalization
-— `theta` finite, some travelers taking a longer path — is deferred to the F3 calibration phase
-(`theta=None` selects the deterministic limit today; a `NotImplementedError` guards the rest).
+— `theta` finite, some travelers taking a longer path — was deferred to the F3 calibration phase
+and has since shipped there (`theta=None` selects the deterministic solver, a finite `theta` the stochastic one).
 *Known limit:* the node-pair loading assumes no parallel edges between the same node pair; benchmark and
 simplified networks satisfy this, dual-carriageway OSM needs edge-level path recovery (a later refinement).
 
@@ -348,22 +401,19 @@ delay — and because unservable trips leave TSTT, ΔTSTT alone would understate
 existing scenario / hazard-footprint machinery so a flood footprint maps straight to a region-wide delay
 cost.
 
-### Phase F3 — Closure-induced-speed calibration & validation (the phase that validates 3.0.0) · ◐ harness built (synthetic-validated, speed + volume); real-data ingestion pending
+### Phase F3 — Closure-induced-speed calibration & validation (the phase that validates 3.0.0) · ◐ harness shipped; real-data calibration attempted, θ did not identify
 Build the measurement, not just the model. **Done:** the stochastic (logit) UE model — `flow.assign`
 with finite `theta`, Dial STOCH loading + MSA, which sharpens to the deterministic UE as `theta`→∞ — and
 the calibration harness: `flow.calibrate_theta(graph, capacity, demand, observations, ...)` → best-fit θ
 with the full error-vs-θ curve, over `ClosureObservation`s whose `observable` is **`"congestion"`** (the
 primary speed-ratio slowdown `t/t0`) or `"flow"` (volume). **Synthetic-validated both ways:** recovers a
 known θ from model-generated observations in speed mode (`test_calibrate_recovers_theta_from_speed`) and
-volume mode (`test_calibrate_recovers_known_theta`). **Pending real-data ingestion:** a `gravel.datasets`
-adapter turning a closure event (511 / Waze) + before/after **speed** on the alternates into
-`ClosureObservation`s (`observable="congestion"`), then the train/test split + out-of-sample band.
-Source reality: **NPMRDS** is the national target but **DSA-gated** (agency INRIX agreement via RITIS; no
-raw-data redistribution → only a derived θ ships here); **Chicago Traffic Tracker** (open Socrata API,
-arterial speeds) is the openly-pullable source to build and prove the pipeline now; **PeMS** (free
-account) calibrates BPR and runs the volume cross-check. **Exit criterion / graduation gate:** the
-observed slowdown validates within a disclosed band (→ 3.0.0 *supported*), or the gap is characterized
-and documented (→ 3.0.0 ships *experimental*, 2.9-style).
+volume mode (`test_calibrate_recovers_known_theta`). **Real data:** `gravel.datasets.chicago_traffic` (3.0.0) supplies open arterial
+speeds and closure detection. The calibration run on it, and on camera counts, did not identify θ; see
+"Calibration study" above. **Sources not used:** NPMRDS is **DSA-gated**
+(agency INRIX agreement via RITIS; no raw-data redistribution → only a derived θ could ship here), and
+**PeMS** (free account) remains available to calibrate BPR and cross-check volume. **Exit criterion:** met
+by its second branch — the gap is characterized and documented, so 3.0.0 shipped *experimental*, 2.9-style.
 
 ### Phase F4 — Transit (multi-modal) · ◐ scaffolded (mechanism validated); real GTFS-RT deferred
 The same logit machinery on the GTFS transit graph. **The mechanism already exists and needs no new

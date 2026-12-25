@@ -64,7 +64,7 @@ OSM support is **optional and detected**: `GRAVEL_USE_OSMIUM=AUTO` enables it wh
 present, off gracefully otherwise. Guard runtime use with `gravel.HAS_OSM` (Python) /
 `GRAVEL_HAS_OSMIUM` (C++) — never assume OSM is compiled in. Apache Arrow (`GRAVEL_USE_ARROW`) is
 similarly optional for Parquet output; guard runtime use with `gravel.HAS_ARROW` (Python) /
-`GRAVEL_HAS_ARROW` (C++). Per-edge OSM tags reach Python via `load_osm_graph_with_metadata` →
+`GRAVEL_HAS_ARROW` (C++). Per-edge OSM tags reach Python via `gravel.datasets.osm.load_with_metadata` →
 `EdgeMetadata`, aligned in CSR edge order with `Graph.to_coo()`.
 
 **OpenMP is optional and detected too** (`cmake/OpenMPDetect.cmake`) — it powers the parallel kernels

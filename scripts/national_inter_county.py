@@ -255,7 +255,7 @@ def process_group(state_set, pairs, counties_gdf, pbf_dir, work_dir, writer,
     # Load + CH
     try:
         t0 = time.time()
-        g = gravel.load_osm_graph(str(extract_pbf), gravel.SpeedProfile.car())
+        g = gravel.datasets.osm.load(str(extract_pbf))
         print(f"  Loaded {g.node_count:,} nodes, {g.edge_count:,} edges in {time.time()-t0:.1f}s", flush=True)
 
         t0 = time.time()

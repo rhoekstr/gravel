@@ -41,7 +41,7 @@ def bench_graph(pbf_path: Path):
     """Run the full benchmark suite on a PBF."""
     print(f"\n=== {pbf_path.name} ===")
     t0 = time.perf_counter()
-    g = gravel.load_osm_graph(str(pbf_path), gravel.SpeedProfile.car())
+    g = gravel.datasets.osm.load(str(pbf_path))
     t_load = time.perf_counter() - t0
     print(f"  Load:          {t_load:.2f}s  ({g.node_count:,} nodes, {g.edge_count:,} edges)")
 

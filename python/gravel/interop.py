@@ -89,7 +89,7 @@ def to_networkx(
         The Gravel graph to convert.
     metadata:
         Optional :class:`gravel.EdgeMetadata` (e.g. from
-        ``load_osm_graph_with_metadata``). Non-empty tag values are attached as
+        ``gravel.datasets.osm.load_with_metadata``). Non-empty tag values are attached as
         edge attributes (``highway``, ``lanes``, ``maxspeed``, ...).
     directed:
         If ``True`` (default) return a :class:`networkx.DiGraph` preserving edge

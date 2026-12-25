@@ -88,7 +88,7 @@ def extract_county_pbf(state_pbf, county_geojson_path, output_pbf):
 def analyze_county(county_pbf, centroid_lat, centroid_lon, radius_meters, mc_runs=20):
     """Run location_fragility on a county PBF extract. Returns result dict or None."""
     try:
-        g = gravel.load_osm_graph(county_pbf, gravel.SpeedProfile.car())
+        g = gravel.datasets.osm.load(county_pbf)
     except Exception as e:
         return {"notes": f"load_error: {e}"}
 

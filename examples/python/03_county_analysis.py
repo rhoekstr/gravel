@@ -7,13 +7,14 @@ Run: python examples/python/03_county_analysis.py county.osm.pbf counties.geojso
 """
 
 import sys
+
 import gravel
 
 
 def main(pbf_path: str, geojson_path: str):
     # Load OSM graph
     print(f"Loading {pbf_path}...")
-    graph = gravel.load_osm_graph(pbf_path, gravel.SpeedProfile.car())
+    graph = gravel.datasets.osm.load(pbf_path)
     print(f"  {graph.node_count:,} nodes\n")
 
     # Build CH
@@ -56,7 +57,7 @@ def main(pbf_path: str, geojson_path: str):
         cfg = gravel.CountyFragilityConfig()
         cfg.boundary = r.boundary
         cfg.od_sample_count = 20
-        cfg.skip_spectral = True  # faster
+        cfg.betweenness_samples = 100  # exact betweenness (0) takes minutes at county size
         cfg.seed = 42
 
         result = gravel.county_fragility_index(graph, ch, idx, cfg)
