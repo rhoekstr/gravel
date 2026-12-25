@@ -26,6 +26,10 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     pass
 
 
+# The 0.2%-annual-chance ("500-year") floodplain. Current NFHL data codes it as zone X with this in
+# ZONE_SUBTY; see zone_codes().
+FIVE_HUNDRED_YEAR: str = "0.2 PCT ANNUAL CHANCE FLOOD HAZARD"
+
 # FEMA NFHL flood-zone code -> per-event road-closure probability (design-flood
 # scenario). ILLUSTRATIVE, sweepable defaults — NOT FEMA-published closure rates.
 EVENT_CLOSURE: dict[str, float] = {
@@ -63,6 +67,20 @@ _DEFAULT_ZONE_COLOR: list[int] = [180, 180, 180, 60]
 def zone_color(zone: str) -> list[int]:
     """RGBA fill for a FEMA flood-zone code (see :data:`ZONE_COLORS`)."""
     return ZONE_COLORS.get(str(zone), _DEFAULT_ZONE_COLOR)
+
+
+def zone_codes(footprint, zone_field: str = "FLD_ZONE"):
+    """Flood-zone code of each polygon, with 500-year areas told apart from minimal-hazard ones.
+
+    FEMA codes both as ``X`` and separates them only in ``ZONE_SUBTY``. Where that column says so,
+    the code returned is ``"0.2 PCT ANNUAL CHANCE FLOOD HAZARD"``, the key the tables here use.
+    """
+    codes = footprint[zone_field].astype("string").str.strip()
+    if "ZONE_SUBTY" not in footprint.columns:
+        return codes
+    subtype = footprint["ZONE_SUBTY"].astype("string").str.strip().str.upper()
+    return codes.mask(((codes == "X") & (subtype == FIVE_HUNDRED_YEAR)).fillna(False),
+                      FIVE_HUNDRED_YEAR)
 
 
 def fetch(
@@ -107,7 +125,8 @@ def edge_probabilities(
     Maps each polygon's flood-zone code to a probability (default
     :data:`EVENT_CLOSURE`; pass :data:`ANNUAL_PROBABILITY` for annualized risk)
     and marks the graph edges inside it. Returns a float64 array in CSR edge order
-    for :func:`gravel.stochastic_fragility`.
+    for :func:`gravel.stochastic_fragility`. 500-year areas are found by
+    :func:`zone_codes`, unless your own table has no entry for them.
 
     By default an edge counts only when both endpoints are inside a polygon.
     ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
@@ -115,6 +134,8 @@ def edge_probabilities(
     given; it is a plan-view test, so bridges over a zone are flagged too.
     """
     table = zone_probabilities if zone_probabilities is not None else EVENT_CLOSURE
+    if FIVE_HUNDRED_YEAR in table:
+        footprint = footprint.assign(**{zone_field: zone_codes(footprint, zone_field)})
     return edge_probabilities_from_frame(
         graph, footprint,
         code_field=zone_field, code_probabilities=table,

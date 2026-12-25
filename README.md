@@ -201,7 +201,7 @@ point queries) are unchanged. Numbers vary by CPU; the `perf_baseline.json` Goog
 regression gate is refreshed separately via `gravel_perf`.
 
 At-scale benchmarks:
-- **National per-county isolation fragility** (3,221 counties): 3.1 hours
+- **National per-county isolation fragility** (3,221 counties, 60 Monte Carlo runs each): about 2.5 hours
 - **National inter-county fragility** (8,547 adjacent pairs incl. cross-state): ~22 hours
 
 ## Documentation
@@ -222,21 +222,21 @@ python scripts/national_fragility.py --output-dir output/
 python scripts/visualize_results.py
 ```
 
-Sample findings from the national run (April 2026):
+Sample findings from the national run (December 2026, 60 Monte Carlo runs per county):
 
 | Most vulnerable states | Mean risk |
 |-----------------------|-----------|
-| New Hampshire | 0.638 |
-| Maine | 0.571 |
-| Rhode Island | 0.570 |
-| Connecticut | 0.563 |
+| New Hampshire | 0.642 |
+| Rhode Island | 0.607 |
+| Connecticut | 0.581 |
+| Maine | 0.570 |
 
 | Most resilient states | Mean risk |
 |----------------------|-----------|
-| Kansas | 0.146 |
-| Nebraska | 0.162 |
-| Iowa | 0.163 |
-| North Dakota | 0.165 |
+| Kansas | 0.145 |
+| Nebraska | 0.160 |
+| Iowa | 0.160 |
+| South Dakota | 0.167 |
 
 The Great Plains grid-states score lowest — flat land with rectangular road networks have extensive redundancy. Mountain and coastal states score highest — constrained geography forces single-path corridors.
 
