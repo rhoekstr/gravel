@@ -62,7 +62,42 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
     :members:
 .. autoclass:: CountyFragilityResult
     :members:
+.. autoclass:: CountyFragilityWeights
+    :members:
 .. autofunction:: county_fragility_index
+.. autoclass:: AnalysisContextConfig
+    :members:
+.. autoclass:: AnalysisContext
+    :members:
+.. autofunction:: build_analysis_context
+.. autofunction:: county_fragility_with_context
+```
+
+### Robustness of County Scores
+
+```{eval-rst}
+.. autoclass:: EnsembleConfig
+    :members:
+.. autoclass:: UncertaintyResult
+    :members:
+.. autofunction:: ensemble_fragility
+.. autoclass:: WeightSensitivityConfig
+    :members:
+.. autoclass:: WeightSensitivityResult
+    :members:
+.. autofunction:: weight_sensitivity
+```
+
+### Tiled Analysis
+
+```{eval-rst}
+.. autoclass:: TileConfig
+    :members:
+.. autoclass:: TileResult
+    :members:
+.. autoclass:: TiledFragilityResult
+    :members:
+.. autofunction:: tiled_fragility_analysis
 ```
 
 ### Scenario Fragility
@@ -74,6 +109,9 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
     :members:
 .. autofunction:: scenario_fragility
 .. autofunction:: edges_in_polygon
+.. autoclass:: HazardRule
+    :members:
+.. autofunction:: hazard_edge_probabilities
 ```
 
 ### Progressive Elimination
@@ -86,6 +124,10 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
 .. autofunction:: progressive_fragility
 .. autoclass:: SelectionStrategy
     :members:
+.. autoclass:: KLevelResult
+    :members:
+.. autoclass:: RecomputeMode
+    :members:
 ```
 
 ## Network Analysis
@@ -97,6 +139,14 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
 .. autofunction:: natural_connectivity
 .. autoclass:: BridgeResult
     :members:
+.. autofunction:: classify_bridges
+.. autoclass:: BridgeClassification
+    :members:
+.. autoclass:: BridgeType
+    :members:
+.. autoclass:: EdgeCategoryLabels
+    :members:
+.. autofunction:: make_category_filter
 .. autofunction:: extract_subgraph
 ```
 
@@ -154,9 +204,13 @@ Only available when built with `GRAVEL_USE_OSMIUM=ON`.
 .. autofunction:: gravel.datasets.osm.load_with_metadata
 ```
 
-## Edge Sampling
+## Sampling
 
 ```{eval-rst}
+.. autoclass:: SamplingConfig
+    :members:
+.. autofunction:: stratified_sample
+.. autofunction:: carry_node_weights
 .. autoclass:: SamplingStrategy
     :members:
 .. autoclass:: SamplerConfig
@@ -168,9 +222,24 @@ Only available when built with `GRAVEL_USE_OSMIUM=ON`.
 ## Snapping & Elevation
 
 ```{eval-rst}
+.. autoclass:: Snapper
+    :members:
+.. autoclass:: SnapResult
+    :members:
 .. autofunction:: snap_quality
 .. autoclass:: SnapQualityReport
     :members:
 .. autofunction:: load_srtm_elevation
 .. autofunction:: classify_closure_risk
+.. autoclass:: ClosureRiskConfig
+    :members:
+```
+
+## Edge Confidence
+
+```{eval-rst}
+.. autoclass:: EdgeConfidence
+    :members:
+.. autofunction:: estimate_osm_confidence
+.. autofunction:: confidence_from_array
 ```

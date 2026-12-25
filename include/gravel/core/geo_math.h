@@ -11,6 +11,11 @@ double haversine_meters(Coord a, Coord b);
 // polygon is a closed ring (first == last) or auto-closed.
 bool point_in_polygon(Coord point, const std::vector<Coord>& polygon);
 
+/// True if closed segments [a,b] and [c,d] share at least one point (touching counts, including
+/// collinear overlap and shared endpoints). Works in the (lon, lat) plane, like
+/// `point_in_polygon`. Symmetric: the order of the segments and of their endpoints is irrelevant.
+bool segments_intersect(Coord a, Coord b, Coord c, Coord d);
+
 struct ProjectionResult {
     Coord projected;       // closest point on segment
     double t;              // parameter along segment [0,1], clamped

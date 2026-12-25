@@ -519,7 +519,7 @@ Built once from `ContractionResult` by recursively expanding every shortcut. Use
 
 ### BlockedCHQuery
 
-Defined in `gravel/fragility/blocked_ch_query.h`. CH query that can block specific original edges.
+Defined in `gravel/ch/blocked_ch_query.h`. CH query that can block specific original edges.
 
 ```cpp
 class BlockedCHQuery {
@@ -529,8 +529,16 @@ public:
 
     Weight distance_blocking(NodeID source, NodeID target,
                              const std::vector<std::pair<NodeID, NodeID>>& blocked_edges) const;
+
+    // Block individual edges by CSR index (the order of Graph.to_coo()).
+    Weight distance_blocking_edges(NodeID source, NodeID target,
+                                   const std::vector<EdgeID>& blocked_edges) const;
 };
 ```
+
+`distance_blocking` names an edge by its node pair, so it closes *every* parallel edge u→v.
+`distance_blocking_edges` closes only the edges listed, leaving their parallels open; it throws
+`std::out_of_range` (`IndexError` in Python) on an index past the last edge.
 
 When an original edge (u,v) is blocked:
 - All shortcuts that recursively expand through (u,v) are also blocked.
@@ -776,6 +784,8 @@ All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 | `od_sample_count` | `uint32_t` | `100` | O-D pairs for route fragility sampling. |
 | `seed` | `uint64_t` | `42` | Random seed. |
 | `weights` | `CountyFragilityWeights` | (see above) | Composite scoring weights. |
+| `node_weights` | `vector<double>` | empty | People per node, for O-D sampling (§17.5). |
+| `skip_spectral` | `bool` | `false` | Skip algebraic connectivity and the Kirchhoff index. Much faster on large areas, but the composite then scores connectivity as worst case (1.0), so compare it only with other runs that skip them. |
 
 ### CountyFragilityResult
 
@@ -886,6 +896,24 @@ Defined in `gravel/analysis/location_fragility.h`. Measures isolation risk for a
 | `monte_carlo_runs` | `uint32_t` | `20` | MC trials (MONTE_CARLO only). |
 | `betweenness_samples` | `uint32_t` | `100` | Betweenness sample sources (GREEDY_BETWEENNESS only). |
 | `seed` | `uint64_t` | `42` | Random seed. |
+| `node_weights` | `vector<double>` | empty | Weight per node of `graph` (population, jobs, …). Empty = every node counts once. See below. |
+
+**Counting people instead of intersections (`node_weights`).** With weights set, the disconnected share
+is a share of the people in range, distance inflation is averaged over people, and a compass sector
+counts as covered only if someone in it can still be reached. Target nodes are sampled in proportion to
+weight; when `sample_count` is at least the number of populated nodes, all of them are counted exactly.
+Coverage always checks every populated node, because a sample drawn by population tends to miss thinly
+populated sectors.
+
+- The internal degree-2 contraction removes most nodes. Each removed node's weight moves to the nearest
+  surviving node (`carry_node_weights`, §9), so nobody is lost, but people part-way along a road are
+  treated as living at its nearer end.
+- The source node's own weight does not count. People contracted onto the source do, as connected.
+- Sectors with nobody in them count as uncovered even before any road fails, so
+  `baseline_isolation_risk` can be above 0. Compare against it.
+- If nobody is within reach the result has an empty curve and a risk of 0.
+- `std::invalid_argument` (`ValueError`) if the length is not `graph.node_count()`, or a weight is
+  negative or not finite, or they are all zero. The same rules apply in `tiled_fragility_analysis`.
 
 ### Selection Strategies
 
@@ -1050,6 +1078,22 @@ bridge); after condensing, that span is a single edge and *is* a bridge. Node co
 preserved; the graph stays directed (a two-way road is two opposite edges, not a parallel pair), and
 self-loops pass through. Operates on topology + primary weight only — external per-edge overlays (e.g.
 `NetworkGraph` capacity) are not carried through and must be merged separately (typically summed).
+
+### carry_node_weights
+
+```cpp
+std::vector<double> carry_node_weights(const ArrayGraph& original,
+                                       const std::vector<NodeID>& new_to_original,
+                                       const std::vector<double>& node_weights);
+```
+
+Python: `gravel.carry_node_weights(graph, result.new_to_original, weights) -> list[float]`.
+
+Move per-node weights (population, jobs, …) onto a simplified graph. A surviving node keeps its own
+weight; each removed node's weight goes to the surviving node nearest to it along the original network,
+ignoring edge direction (ties go to the lower new ID). The total is kept, except that a connected
+component with no survivor at all — an isolated ring of degree-2 nodes — is dropped along with its
+weight.
 
 ### Edge Category Labels
 
@@ -1289,6 +1333,9 @@ public:
 
 **Returns:** Invalid `SnapResult` if no edge is within `max_distance_m`.
 
+Python: `gravel.Snapper(graph)` with the same methods, returning `gravel.SnapResult` (check `.valid()`).
+The snapper keeps its graph alive. `snap_batch` output feeds `gravel.snap_quality`.
+
 ---
 
 ## 12. Filter Pipeline
@@ -1378,6 +1425,12 @@ bool point_in_polygon(Coord point, const std::vector<Coord>& polygon);
 ```
 
 Ray-casting point-in-polygon test. Polygon is a closed ring (first == last) or auto-closed.
+
+```cpp
+bool segments_intersect(Coord a, Coord b, Coord c, Coord d);
+```
+
+True if closed segments [a,b] and [c,d] share at least one point; touching and collinear overlap count.
 
 ```cpp
 struct ProjectionResult {
@@ -1815,6 +1868,8 @@ Defined in `gravel/analysis/bridge_classification.h`.
 #### Function
 
 ```cpp
+// Python: gravel.classify_bridges(graph, filter), where filter is the result of
+// gravel.make_category_filter or any function edge_index -> bool.
 BridgeClassification classify_bridges(
     const ArrayGraph& graph,
     const std::function<bool(uint32_t)>& edge_filter);
@@ -1845,7 +1900,9 @@ std::cout << "Total in filtered graph: " << classification.bridges.size() << "\n
 
 ### 17.5 Population-Weighted OD Sampling
 
-Defined in `gravel/analysis/od_sampling.h`. New field on `SamplingConfig`. Also available on `CountyFragilityConfig`.
+Defined in `gravel/analysis/od_sampling.h`. A field on `SamplingConfig` and on `CountyFragilityConfig`,
+in C++ and Python. (Before 3.2 the county field was accepted but ignored.) For isolation of a single
+place, see `LocationFragilityConfig.node_weights`.
 
 **Why:** Uniform node sampling treats every graph node equally, but road networks have far more nodes along residential cul-de-sacs than near hospitals, shelters, and highway interchanges. This over-represents low-traffic dead-end roads relative to their actual human significance. Population-weighted sampling (using any external importance measure — population density, facility locations, traffic counts) ensures that fragility is measured for the routes that matter most.
 
@@ -1855,13 +1912,19 @@ Defined in `gravel/analysis/od_sampling.h`. New field on `SamplingConfig`. Also 
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `node_weights` | `vector<double>` | empty | Optional per-node importance weights. When non-empty, must have `graph.node_count()` entries. Nodes are sampled proportionally to their weight. Higher weight = more likely to be selected as origin or destination. Empty = uniform sampling (v1.x behavior). |
+| `node_weights` | `vector<double>` | empty | Optional per-node importance weights. When non-empty, must have `graph.node_count()` finite, non-negative entries, at least two of them positive; anything else throws `std::invalid_argument`. Nodes are sampled proportionally to their weight. Higher weight = more likely to be selected as origin or destination. Empty = uniform sampling (v1.x behavior). |
 
 **On `CountyFragilityConfig`:**
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `node_weights` | `vector<double>` | empty | Per-node importance weights indexed by ORIGINAL graph node IDs (before subgraph extraction). Weights for nodes outside the polygon boundary are ignored. Empty = uniform sampling. |
+| `node_weights` | `vector<double>` | empty | Per-node importance weights indexed by ORIGINAL graph node IDs (before subgraph extraction). Weights for nodes outside the polygon boundary are ignored. Same validity rules, with two positive weights needed inside the boundary. With a simplified `AnalysisContext`, contracted nodes pass their weight on (`carry_node_weights`). Progressive elimination samples its O-D pairs by `base_config.node_weights` too. Empty = uniform sampling. |
+
+**What the county weights change.** They decide which O-D pairs land in `sampled_fragilities` and hence
+the `fragility_p*` percentiles and the route-fragility part of `composite_index`. Those ratios compare
+distances with and without `blocked_edges`, so with nothing blocked every ratio is 1.0 and the weights
+(like the seed) leave the composite unchanged. They matter in `scenario_fragility`, in
+`progressive_fragility`, and whenever you set `blocked_edges` in C++.
 
 #### Example
 
@@ -1905,6 +1968,29 @@ Defined in `gravel/analysis/scenario_fragility.h`.
 | `baseline` | `CountyFragilityConfig` | (required) | Baseline county fragility configuration (polygon, samples, weights). |
 | `blocked_edges` | `vector<pair<NodeID, NodeID>>` | empty | Edges to treat as blocked in the scenario. Each pair is (u, v) in original graph node IDs. |
 | `hazard_footprint` | `Polygon` | empty | Alternative: provide a hazard polygon and auto-detect blocked edges. If non-empty AND `blocked_edges` is empty, `edges_in_polygon()` is called automatically. |
+| `hazard_rule` | `HazardRule` | `BOTH_ENDPOINTS` | Which edges `hazard_footprint` blocks (below). |
+| `edge_geometry` | `EdgeGeometry` | empty | Optional road shapes for `HazardRule::INTERSECTS`, CSR-aligned to the graph. Empty = straight segments. |
+
+#### HazardRule
+
+| Value | An edge is in the zone when… |
+|-------|------------------------------|
+| `BOTH_ENDPOINTS` (default) | both endpoints lie inside it. Misses roads that cross the zone without ending in it. |
+| `INTERSECTS` | any part of the edge touches it, whether or not a node lies inside. Uses the stored `EdgeGeometry` polyline when one is passed, else the straight line between the endpoints. |
+
+The default under-counts narrow zones badly. On Swain County, NC with random 3 km strips it catches
+about 48% of the crossed edges when the strip is 20 m wide and 89% at 150 m. Use `INTERSECTS` for river
+floodplains, landslide paths and similar corridors.
+
+**Bridges.** `INTERSECTS` works in plan view, so a bridge that spans a flood zone is flagged even though
+its deck may stay dry. Decide how to treat them. With OSM data, the `bridge` tag finds them:
+
+```python
+g, md = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
+probs = gravel.datasets.nfhl.edge_probabilities(g, flood, rule=gravel.HazardRule.INTERSECTS)
+on_bridge = np.array([tag not in ("", "no") for tag in md.get("bridge")])
+probs[on_bridge] *= 0.1   # your judgement, not a published rate
+```
 
 #### ScenarioResult
 
@@ -1932,10 +2018,12 @@ Computes county fragility on the original network (baseline), then removes the b
 ```cpp
 std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     const ArrayGraph& graph,
-    const Polygon& polygon);
+    const Polygon& polygon,
+    HazardRule rule = HazardRule::BOTH_ENDPOINTS,
+    const EdgeGeometry* geometry = nullptr);
 ```
 
-Finds all graph edges whose BOTH endpoints fall within a polygon. Returns edges as (u, v) pairs. Useful for converting a hazard footprint into a set of blocked edges.
+Finds all graph edges inside a polygon under `rule`, as (u, v) pairs in CSR order. Useful for converting a hazard footprint into a set of blocked edges. Node pairs cannot tell parallel edges apart, so blocking (u, v) closes every edge between u and v. A non-empty `geometry` whose edge count differs from the graph's throws `std::invalid_argument` (`ValueError` in Python).
 
 #### Example
 
@@ -3568,6 +3656,21 @@ A run that disconnects every probe pair has **infinite** inflation: `severed_run
 often that happens, the percentiles and `exceedance` count those runs, and `mean` / `std_dev` cover only
 the runs with a surviving pair (`mean` is infinite if there are none). Pairs cut within a run do not
 contribute to its inflation, so read `mean` alongside `mean_disconnected_fraction`.
+
+**Failing both directions of a road together** — `config.pair_directions` (default `false`). By default
+every directed edge fails on its own, so at p = 0.3 a two-way road closes completely in only 9% of runs
+and loses exactly one direction in 42%. With the flag on:
+
+- Each edge is paired with at most one reverse twin, and the pair fails as a unit in 30% of runs. If the
+  twins' probabilities differ, the road uses the **larger**.
+- Pairing is edge by edge: equal weight and probability first, then equal weight, then whatever is left
+  in weight order. Two parallel roads between the same nodes remain two roads that fail independently,
+  and a failed one closes only itself. (With the flag off, a failed edge closes every parallel edge in
+  its direction.)
+- An edge without a reverse twin is a one-way road and fails exactly as it does with the flag off, run
+  for run. Two separate one-way roads running opposite ways between the same two nodes look like one
+  two-way road and are paired.
+
 Uses `BlockedCHQuery` (no CH rebuild); parallel over runs; seeded + ordered reduction
 (thread-count invariant). The per-edge probability array is the hazard hook: derive it however you
 like (§33.5 turns a FEMA floodplain into one).
@@ -3611,8 +3714,8 @@ reuses the shipped `edges_in_polygon`. Two layers:
 
 | Function | Input | Notes |
 |----------|-------|-------|
-| `datasets._hazard.hazard_edge_probabilities(graph, zones, *, baseline=0.0)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when **both** endpoints are inside (matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++, per-zone bbox pre-filter + per-node PIP caching): ~228 ms for 101,760 edges × 250 zones. |
-| `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
+| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.BOTH_ENDPOINTS, geometry=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
+| `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None, rule=HazardRule.BOTH_ENDPOINTS, geometry=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
 | `nfhl.fetch(bbox, *, endpoint=ENDPOINT, layer=28, timeout=60, page_size=100)` | `(min_lon, min_lat, max_lon, max_lat)` | Fetches real FEMA NFHL flood polygons (paginated ArcGIS query, stdlib HTTP) → `(GeoDataFrame, Provenance)`, the frame carrying `FLD_ZONE` (EPSG:4326). Needs `[datasets]`. |
 
 **Configuring the endpoint.** `nfhl.ENDPOINT` defaults to FEMA's public service
@@ -3628,9 +3731,12 @@ Carlo run, so what a "run" means is your choice:
 - `nfhl.ANNUAL_PROBABILITY` — the zone's annual exceedance (SFHA = 0.01, 0.2%-zone = 0.002); a run is
   one "year." **Grounded** in the zone definitions.
 
-**Caveats:** both-endpoints rule (boundary-straddling edges excluded); interior rings/holes ignored
-(slightly over-inclusive); the two directed edges of a road share a probability but fail
-independently; cost is O(#rings × #nodes) — dissolve the layer by zone for national-scale runs.
+**Caveats:** the default both-endpoints rule excludes roads that straddle or cross a zone — pass
+`rule=gravel.HazardRule.INTERSECTS` to catch them, and decide how to treat bridges, which it flags too
+(§17.6); interior rings/holes are ignored under either rule (slightly over-inclusive); the two directed
+edges of a road share a probability but fail independently unless you set
+`StochasticFragilityConfig.pair_directions` (§33.3); cost is O(#rings × #edges) — dissolve the layer by
+zone for national-scale runs.
 
 ```python
 import geopandas as gpd, gravel
@@ -3957,11 +4063,11 @@ ShakeMap. Each module also exposes a `*_color(...)` helper (`nfhl.zone_color`, `
 `usdm.dm_color`, `nri` `RISK_COLORS`) giving an illustrative RGBA severity ramp for drawing the risk
 layer.
 
-**`edge_probabilities(graph, footprint, *, baseline=0.0, default_probability=None, …) → np.ndarray`.**
+**`edge_probabilities(graph, footprint, *, baseline=0.0, default_probability=None, rule=HazardRule.BOTH_ENDPOINTS, geometry=None, …) → np.ndarray`.**
 Maps each footprint polygon's severity code to a probability (via the module's default table, or a
 caller-supplied one), then marks the graph edges inside it — an edge takes a zone's probability when
-**both** endpoints are inside (matching `edges_in_polygon`), overlaps take the **max**, edges outside
-every zone get `baseline`. Returns a `float64[edge_count]` array in CSR edge order. Delegates to the
+`rule` places it inside (by default, when **both** endpoints are; `HazardRule.INTERSECTS` also catches
+roads that cross it — §17.6), overlaps take the **max**, edges outside every zone get `baseline`. Returns a `float64[edge_count]` array in CSR edge order. Delegates to the
 shared `gravel.datasets._hazard.edge_probabilities_from_frame` core (which reuses the C++
 `hazard_edge_probabilities` PIP kernel, §33.5). Each fetcher's per-code field/table keyword mirrors its
 source: `nfhl` (`zone_field="FLD_ZONE"`, `zone_probabilities=`), `shakemap` (`mmi_field="mmi"`,
@@ -4015,7 +4121,7 @@ the old names below no longer exist. Migrate to their `gravel.datasets` replacem
 | `gravel.load_tiger_urban_areas` | `gravel.datasets.tiger.urban_areas` |
 | `gravel.hazards.fetch_nfhl_flood_zones(bbox)` | `gravel.datasets.nfhl.fetch(bbox)[0]` (new `fetch` returns `(gdf, provenance)`) |
 | `gravel.hazards.flood_edge_probabilities` | `gravel.datasets.nfhl.edge_probabilities` |
-| `gravel.hazards.hazard_edge_probabilities` | `gravel.datasets._hazard.hazard_edge_probabilities` |
+| `gravel.hazards.hazard_edge_probabilities` | `gravel.hazard_edge_probabilities` (3.2; `gravel.datasets._hazard.hazard_edge_probabilities` before that, still valid) |
 | `gravel.hazards.nfhl_zone_color` | `gravel.datasets.nfhl.zone_color` |
 | `gravel.hazards.NFHL_EVENT_CLOSURE` / `NFHL_ANNUAL_PROBABILITY` | `gravel.datasets.nfhl.EVENT_CLOSURE` / `.ANNUAL_PROBABILITY` |
 | `gravel.hazards.NFHL_ENDPOINT` / `NFHL_FLOOD_ZONE_LAYER` | `gravel.datasets.nfhl.ENDPOINT` / `.FLOOD_ZONE_LAYER` |

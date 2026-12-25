@@ -3,6 +3,8 @@
 #include "gravel/analysis/kirchhoff.h"
 #include "gravel/core/incremental_sssp.h"
 #include "gravel/core/dijkstra.h"
+#include "gravel/simplify/simplify.h"
+#include "node_weights.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -13,6 +15,26 @@
 
 namespace gravel {
 
+namespace {
+
+// Per-node weights of the full graph, moved onto the graph the analysis runs on.
+std::vector<double> analysis_node_weights(const std::vector<double>& node_weights,
+                                          const std::vector<NodeID>& analysis_to_original,
+                                          const AnalysisContext* ctx) {
+    if (node_weights.empty() || !ctx || !ctx->valid() || !ctx->simplified)
+        return internal::select_node_weights(node_weights, analysis_to_original);
+
+    // The context's graph was contracted: hand the removed nodes' weight to the survivors.
+    const auto& raw = ctx->raw_subgraph;
+    std::vector<NodeID> analysis_to_raw;
+    analysis_to_raw.reserve(analysis_to_original.size());
+    for (NodeID v : analysis_to_original) analysis_to_raw.push_back(raw.original_to_new.at(v));
+    return carry_node_weights(*raw.graph, analysis_to_raw,
+                              internal::select_node_weights(node_weights, raw.new_to_original));
+}
+
+}  // namespace
+
 CountyFragilityResult county_fragility_index(
     const ArrayGraph& full_graph,
     const ContractionResult& full_ch,
@@ -21,6 +43,8 @@ CountyFragilityResult county_fragility_index(
     const AnalysisContext* ctx) {
 
     CountyFragilityResult result;
+    internal::check_node_weights(config.node_weights, full_graph.node_count(),
+                                 "county_fragility_index");
 
     // --- Resolve analysis graph: from context or extract fresh ---
     const ArrayGraph* analysis_graph = nullptr;
@@ -88,13 +112,19 @@ CountyFragilityResult county_fragility_index(
         auto local = build_local_graph(*analysis_graph);
         std::mt19937_64 rng(config.seed);
         std::uniform_int_distribution<NodeID> node_dist(0, analysis_graph->node_count() - 1);
+        const auto weights = analysis_node_weights(config.node_weights, *node_mapping, ctx);
+        internal::check_weights_span_two_nodes(weights, "county_fragility_index");
+        std::discrete_distribution<NodeID> weighted_dist(weights.begin(), weights.end());
+        const auto draw_node = [&] {
+            return weights.empty() ? node_dist(rng) : weighted_dist(rng);
+        };
 
         // Sample OD pairs in local coordinates
         struct LocalODPair { uint32_t s, t; };
         std::vector<LocalODPair> od_pairs;
         for (uint32_t i = 0; i < config.od_sample_count; ++i) {
-            uint32_t s = node_dist(rng);
-            uint32_t t = node_dist(rng);
+            uint32_t s = draw_node();
+            uint32_t t = draw_node();
             if (s != t) od_pairs.push_back({s, t});
         }
 

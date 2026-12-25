@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
 
 import gravel  # noqa: E402
 import numpy as np  # noqa: E402
-from gravel.datasets._hazard import hazard_edge_probabilities  # noqa: E402
 
 
 def _coord_grid(n):
@@ -85,7 +84,7 @@ def main():
         gravel.Coord(0.40, -0.1), gravel.Coord(0.40, 1.1),
         gravel.Coord(0.60, 1.1), gravel.Coord(0.60, -0.1),
     ]
-    probs = hazard_edge_probabilities(fg, [(flood, 0.75)], baseline=0.02)
+    probs = gravel.hazard_edge_probabilities(fg, [(flood, 0.75)], baseline=0.02)
     flooded = int((probs > 0.02).sum())
     # With real FEMA data (needs the [datasets] extra):
     #   import geopandas as gpd

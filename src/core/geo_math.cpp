@@ -2,6 +2,7 @@
 #include "gravel/core/constants.h"
 #include <cmath>
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 namespace gravel {
@@ -30,6 +31,40 @@ bool point_in_polygon(Coord point, const std::vector<Coord>& polygon) {
         }
     }
     return inside;
+}
+
+namespace {
+
+bool coord_less(const Coord& p, const Coord& q) {
+    return p.lon < q.lon || (p.lon == q.lon && p.lat < q.lat);
+}
+
+// Which side of the line a->b point p lies on: >0 left, <0 right, 0 on the line.
+double side_of(const Coord& a, const Coord& b, const Coord& p) {
+    return (b.lon - a.lon) * (p.lat - a.lat) - (b.lat - a.lat) * (p.lon - a.lon);
+}
+
+// p is known to be collinear with a-b: is it within the segment's bounding box?
+bool within_box(const Coord& a, const Coord& b, const Coord& p) {
+    return std::min(a.lon, b.lon) <= p.lon && p.lon <= std::max(a.lon, b.lon) &&
+           std::min(a.lat, b.lat) <= p.lat && p.lat <= std::max(a.lat, b.lat);
+}
+
+}  // namespace
+
+bool segments_intersect(Coord a, Coord b, Coord c, Coord d) {
+    // Canonical endpoint order, so a road and its reverse twin always get the same answer.
+    if (coord_less(b, a)) std::swap(a, b);
+    if (coord_less(d, c)) std::swap(c, d);
+
+    const double c_side = side_of(a, b, c), d_side = side_of(a, b, d);
+    const double a_side = side_of(c, d, a), b_side = side_of(c, d, b);
+    if (((c_side > 0 && d_side < 0) || (c_side < 0 && d_side > 0)) &&
+        ((a_side > 0 && b_side < 0) || (a_side < 0 && b_side > 0))) {
+        return true;  // proper crossing
+    }
+    return (c_side == 0 && within_box(a, b, c)) || (d_side == 0 && within_box(a, b, d)) ||
+           (a_side == 0 && within_box(c, d, a)) || (b_side == 0 && within_box(c, d, b));
 }
 
 double haversine_meters(Coord a, Coord b) {

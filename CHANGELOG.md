@@ -4,6 +4,53 @@ All notable changes to Gravel are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`HazardRule.INTERSECTS`: catch roads that cross a hazard zone.** Until now an edge counted as inside
+  a zone only if both endpoints were, so a road crossing a narrow floodplain was missed: on Swain County
+  the old rule finds about half of the edges crossed by a 20 m strip. The new opt-in rule tests real
+  intersection, along the stored `EdgeGeometry` polyline when one is passed. Available as `rule=` /
+  `geometry=` on `edges_in_polygon`, `hazard_edge_probabilities` and every hazard dataset's
+  `edge_probabilities`, and as `ScenarioConfig.hazard_rule` / `edge_geometry`. It agrees with shapely's
+  `intersects` on every edge tested (133 million edge–zone checks on Swain County) and costs about the
+  same as the old rule. The default is still `BOTH_ENDPOINTS`. **A bridge over a flood zone is flagged
+  too, although its deck may stay dry**, so decide how to treat bridges (`REFERENCE.md` §17.6 shows one
+  way). C++ also gains `segments_intersect`.
+- **`StochasticFragilityConfig.pair_directions`: fail both directions of a road together.** By default
+  each directed edge fails on its own, so at a 30% closure probability a two-way road closes completely
+  in only 9% of runs and becomes one-way in 42%. With the flag on it closes completely in 30% and is
+  never half open. Twins with different probabilities use the larger; parallel roads still fail
+  independently, and one-way roads fail exactly as before. Off by default, with results unchanged.
+- `BlockedCHQuery.distance_blocking_edges` blocks individual edges by index, so closing one of several
+  parallel edges leaves the others open. `distance_blocking` still closes them all.
+- **Weight results by people with `node_weights`.** `LocationFragilityConfig.node_weights` measures
+  isolation over the people in range instead of over intersections; people on roads the internal
+  contraction removes are carried to the nearest surviving node rather than lost. `node_weights` on
+  `SamplingConfig` and `CountyFragilityConfig` is now available in Python. All three reject a wrong
+  length, negative or non-finite values, and all-zero weights. Leaving them empty changes nothing.
+- `carry_node_weights` moves per-node weights onto a graph simplified by `simplify_graph`.
+- **Python now exposes analyses that only C++ (or the private `gravel._gravel`) could reach:**
+  - `CountyFragilityConfig.skip_spectral`, and `Snapper` / `SnapResult`, without which `snap_quality`
+    could not be called;
+  - `ensemble_fragility`, `weight_sensitivity`, `tiled_fragility_analysis`, `classify_bridges` with
+    `make_category_filter` and `EdgeCategoryLabels`, `estimate_osm_confidence` /
+    `confidence_from_array`, and `build_analysis_context` / `county_fragility_with_context`;
+  - the config, result and enum types that go with them, including `CountyFragilityWeights`,
+    `RecomputeMode`, `KLevelResult`, `ClosureRiskConfig` and `DegradationReport`.
+- `gravel.hazard_edge_probabilities` turns your own hazard polygons into edge failure probabilities. It
+  is the function that lived at the private path `gravel.datasets._hazard`, which still works.
+
+### Fixed
+- `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
+  the filter may be any Python function of the edge index.
+- `ensemble_fragility` with `num_runs = 0` and `weight_sensitivity` with fewer than two `grid_points` read
+  invalid memory or returned NaN. They now throw `std::invalid_argument`.
+- **`CountyFragilityConfig.node_weights` was ignored** (C++ only; Python did not expose it). County and
+  progressive analyses now sample O-D pairs by it, as documented.
+- `stratified_sample` fell back to uniform sampling when `SamplingConfig.node_weights` had the wrong
+  length. It now throws `std::invalid_argument`.
+
 ## [3.1.1] — 2026-12-24
 
 ### Added

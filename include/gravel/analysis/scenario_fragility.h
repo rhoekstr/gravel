@@ -34,6 +34,7 @@
 
 #pragma once
 #include "gravel/core/array_graph.h"
+#include "gravel/core/edge_geometry.h"
 #include "gravel/core/subgraph.h"
 #include "gravel/ch/contraction.h"
 #include "gravel/ch/shortcut_index.h"
@@ -42,6 +43,21 @@
 #include <utility>
 
 namespace gravel {
+
+/// When does an edge count as being inside a hazard zone?
+enum class HazardRule {
+    /// Both endpoints lie inside the zone (default). Misses an edge that crosses a zone without
+    /// ending in it, so narrow zones such as river floodplains are badly under-counted.
+    BOTH_ENDPOINTS,
+
+    /// Any part of the edge touches the zone, whether or not a node lies inside it. The edge is its
+    /// stored `EdgeGeometry` polyline when one is supplied, else a straight line between endpoints.
+    ///
+    /// This is a plan-view test: a bridge that spans a flood zone IS flagged, although its deck may
+    /// stay dry. Decide how to treat bridges yourself, e.g. by lowering the probability of edges
+    /// whose OSM `bridge` tag is set.
+    INTERSECTS,
+};
 
 struct ScenarioConfig {
     /// Baseline county fragility configuration (polygon, samples, weights).
@@ -54,6 +70,13 @@ struct ScenarioConfig {
     /// Alternative: provide a hazard polygon and auto-detect blocked edges.
     /// If non-empty AND blocked_edges is empty, edges_in_polygon() is called.
     Polygon hazard_footprint;
+
+    /// Which edges `hazard_footprint` blocks. See HazardRule.
+    HazardRule hazard_rule = HazardRule::BOTH_ENDPOINTS;
+
+    /// Optional road shapes for HazardRule::INTERSECTS (CSR-aligned to the graph; empty = straight
+    /// segments). Unused by BOTH_ENDPOINTS.
+    EdgeGeometry edge_geometry;
 };
 
 struct ScenarioResult {
@@ -86,22 +109,34 @@ ScenarioResult scenario_fragility(
     const ShortcutIndex& idx,
     const ScenarioConfig& config);
 
-/// Find all graph edges whose BOTH endpoints fall within a polygon.
-/// Returns edges as (u, v) pairs in original graph IDs.
-/// Useful for converting a hazard footprint (flood zone, wildfire perimeter)
-/// into a set of blocked edges for scenario_fragility().
+/// Find all graph edges inside a polygon, as (u, v) pairs in original graph IDs and CSR order.
+/// Useful for converting a hazard footprint (flood zone, wildfire perimeter) into a set of blocked
+/// edges for scenario_fragility(). Node pairs cannot tell parallel edges apart: blocking (u, v)
+/// closes every edge between u and v.
+///
+/// @param rule      What counts as inside; the default needs both endpoints in the polygon.
+/// @param geometry  Optional road shapes for HazardRule::INTERSECTS, CSR-aligned to `graph`.
+/// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count.
 std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     const ArrayGraph& graph,
-    const Polygon& polygon);
+    const Polygon& polygon,
+    HazardRule rule = HazardRule::BOTH_ENDPOINTS,
+    const EdgeGeometry* geometry = nullptr);
 
 /// Per-edge failure probability (CSR edge order) from `(polygon, probability)` hazard zones. An
-/// edge takes a zone's probability when BOTH endpoints fall inside it; where zones overlap the
-/// maximum wins; edges in no zone get `baseline`. Each polygon is bbox-pre-filtered and per-node
-/// point-in-polygon results are cached, so this is far faster than one `edges_in_polygon` call per
-/// zone. Feed the result to `stochastic_fragility` as `edge_probabilities`.
+/// edge takes a zone's probability when `rule` places it inside; where zones overlap the maximum
+/// wins; edges in no zone get `baseline`. Zones are bbox-pre-filtered and per-zone work is shared
+/// across edges, so this is far faster than one `edges_in_polygon` call per zone. Feed the result
+/// to `stochastic_fragility` as `edge_probabilities`.
+///
+/// @param rule      What counts as inside; the default needs both endpoints in the zone.
+/// @param geometry  Optional road shapes for HazardRule::INTERSECTS, CSR-aligned to `graph`.
+/// @throws std::invalid_argument if a non-empty `geometry` does not match the graph's edge count.
 std::vector<double> hazard_edge_probabilities(
     const ArrayGraph& graph,
     const std::vector<std::pair<Polygon, double>>& zones,
-    double baseline = 0.0);
+    double baseline = 0.0,
+    HazardRule rule = HazardRule::BOTH_ENDPOINTS,
+    const EdgeGeometry* geometry = nullptr);
 
 }  // namespace gravel

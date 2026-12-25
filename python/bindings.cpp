@@ -1,4 +1,5 @@
 #include <pybind11/pybind11.h>
+#include <pybind11/functional.h>
 #include <pybind11/stl.h>
 #include <pybind11/numpy.h>
 #include "gravel/core/types.h"
@@ -37,6 +38,7 @@
 #include "gravel/analysis/closure_risk.h"
 #include "gravel/simplify/simplify.h"
 #include "gravel/core/edge_labels.h"
+#include "gravel/snap/snapper.h"
 #include "gravel/simplify/bridge_classification.h"
 #include "gravel/analysis/scenario_fragility.h"
 #include "gravel/analysis/uncertainty.h"
@@ -670,7 +672,14 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("betweenness_samples", &CountyFragilityConfig::betweenness_samples)
         .def_readwrite("od_sample_count", &CountyFragilityConfig::od_sample_count)
         .def_readwrite("seed", &CountyFragilityConfig::seed)
-        .def_readwrite("weights", &CountyFragilityConfig::weights);
+        .def_readwrite("weights", &CountyFragilityConfig::weights)
+        .def_readwrite("skip_spectral", &CountyFragilityConfig::skip_spectral,
+                       "Skip algebraic connectivity and the Kirchhoff index (default False). Much "
+                       "faster on large areas, but the composite then scores connectivity as worst "
+                       "case (1.0), so compare it only with other runs that skip them.")
+        .def_readwrite("node_weights", &CountyFragilityConfig::node_weights,
+                       "Weight per node of the full graph (e.g. population): O-D pairs are sampled in "
+                       "proportion to it. Empty (default) samples nodes uniformly.");
 
     py::class_<CountyFragilityResult>(m, "CountyFragilityResult")
         .def_readonly("composite_index", &CountyFragilityResult::composite_index)
@@ -707,7 +716,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("build_analysis_context", &build_analysis_context,
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"), py::arg("config"),
-          "Build cached analysis context for repeated fragility computations");
+          "Build cached analysis context for repeated fragility computations",
+          py::call_guard<py::gil_scoped_release>());
 
     m.def("county_fragility_with_context", [](const ArrayGraph& g, const ContractionResult& ch,
                                                const ShortcutIndex& idx, const CountyFragilityConfig& cfg,
@@ -715,7 +725,8 @@ PYBIND11_MODULE(_gravel, m) {
         return county_fragility_index(g, ch, idx, cfg, &ctx);
     }, py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"),
        py::arg("config"), py::arg("context"),
-       "County fragility using pre-built analysis context");
+       "County fragility using pre-built analysis context",
+          py::call_guard<py::gil_scoped_release>());
 
     // BridgeResult (already used in county fragility)
     py::class_<BridgeResult>(m, "BridgeResult")
@@ -770,7 +781,10 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("distance_strata", &SamplingConfig::distance_strata)
         .def_readwrite("long_distance_weight", &SamplingConfig::long_distance_weight)
         .def_readwrite("long_distance_threshold", &SamplingConfig::long_distance_threshold)
-        .def_readwrite("seed", &SamplingConfig::seed);
+        .def_readwrite("seed", &SamplingConfig::seed)
+        .def_readwrite("node_weights", &SamplingConfig::node_weights,
+                       "Weight per node (e.g. population): origins and destinations are drawn in "
+                       "proportion to it. Empty (default) samples nodes uniformly.");
 
     m.def("stratified_sample", &stratified_sample,
           py::arg("graph"), py::arg("ch"), py::arg("config") = SamplingConfig{},
@@ -805,7 +819,10 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("strategy", &LocationFragilityConfig::strategy)
         .def_readwrite("monte_carlo_runs", &LocationFragilityConfig::monte_carlo_runs)
         .def_readwrite("betweenness_samples", &LocationFragilityConfig::betweenness_samples)
-        .def_readwrite("seed", &LocationFragilityConfig::seed);
+        .def_readwrite("seed", &LocationFragilityConfig::seed)
+        .def_readwrite("node_weights", &LocationFragilityConfig::node_weights,
+                       "Weight per node of the graph (e.g. population), so isolation is measured over "
+                       "people rather than intersections. Empty (default) counts every node once.");
 
     py::class_<LocationKLevel>(m, "LocationKLevel")
         .def_readonly("k", &LocationKLevel::k)
@@ -891,7 +908,34 @@ PYBIND11_MODULE(_gravel, m) {
           py::arg("tier3_multiplier") = 3.0,
           "Compute seasonal weight multipliers from closure risk tiers");
 
-    // --- v0.7: Snap quality report ---
+    // --- Snapping ---
+
+    py::class_<SnapResult>(m, "SnapResult", "Where a point landed on the network.")
+        .def_readonly("edge_source", &SnapResult::edge_source)
+        .def_readonly("edge_target", &SnapResult::edge_target)
+        .def_readonly("t", &SnapResult::t, "Position along the edge: 0 at source, 1 at target.")
+        .def_readonly("snapped_coord", &SnapResult::snapped_coord)
+        .def_readonly("dist_to_source", &SnapResult::dist_to_source)
+        .def_readonly("dist_to_target", &SnapResult::dist_to_target)
+        .def_readonly("snap_distance_m", &SnapResult::snap_distance_m)
+        .def_readonly("is_exact_node", &SnapResult::is_exact_node)
+        .def_readonly("edge_weight", &SnapResult::edge_weight)
+        .def("valid", &SnapResult::valid, "False if no edge was within max_distance_m.")
+        .def("__repr__", [](const SnapResult& r) {
+            if (!r.valid()) return std::string("SnapResult(no edge in range)");
+            return "SnapResult(edge=" + std::to_string(r.edge_source) + "->"
+                   + std::to_string(r.edge_target) + ", t=" + std::to_string(r.t)
+                   + ", snap_distance_m=" + std::to_string(r.snap_distance_m) + ")";
+        });
+
+    py::class_<Snapper>(m, "Snapper", "Snaps coordinates to the nearest edge of a graph.")
+        .def(py::init<const ArrayGraph&>(), py::arg("graph"),
+             py::keep_alive<1, 2>())  // stores the graph by reference
+        .def("snap", &Snapper::snap, py::arg("point"), py::arg("max_distance_m") = 500.0,
+             "Nearest edge to a Coord; check .valid(), which is False if none is in range.")
+        .def("snap_batch", &Snapper::snap_batch, py::arg("points"),
+             py::arg("max_distance_m") = 500.0, "Snap many Coords (parallel); same order as given.",
+             py::call_guard<py::gil_scoped_release>());
 
     py::class_<SnapQualityReport>(m, "SnapQualityReport")
         .def_readonly("total", &SnapQualityReport::total)
@@ -1006,6 +1050,12 @@ PYBIND11_MODULE(_gravel, m) {
           "Collapse parallel edges (same ordered node pair) into one, merging weights per policy. "
           "Opt-in: parallel edges are meaningful (redundancy) by default. Returns a new Graph.");
 
+    m.def("carry_node_weights", &carry_node_weights,
+          py::arg("original"), py::arg("new_to_original"), py::arg("node_weights"),
+          "Move per-node weights (e.g. population) onto a simplified graph: each removed node's "
+          "weight goes to the surviving node nearest to it, so the total is kept. Pass "
+          "SimplificationResult.new_to_original; returns one weight per simplified node.");
+
     // Edge labels for category filtering
     py::class_<EdgeCategoryLabels>(m, "EdgeCategoryLabels")
         .def(py::init<>())
@@ -1016,7 +1066,7 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("make_category_filter", &make_category_filter,
           py::arg("labels"), py::arg("max_category"),
-          "Create edge filter predicate from category labels");
+          "Edge filter for classify_bridges: keeps edges whose category is <= max_category.");
 
     // --- Bridge Classification ---
 
@@ -1032,15 +1082,29 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("classify_bridges", &classify_bridges,
           py::arg("graph"), py::arg("edge_filter"),
-          "Classify bridges as structural or filter-induced");
+          "Classify the bridges of a filtered graph as structural (also bridges in the full graph) or "
+          "filter-induced. edge_filter(edge_index) -> bool says which edges to keep: use "
+          "make_category_filter or any Python function.");
 
     // --- Scenario Fragility ---
+
+    py::enum_<HazardRule>(m, "HazardRule",
+        "When an edge counts as inside a hazard zone. INTERSECTS is a plan-view test: a bridge "
+        "spanning a flood zone is flagged although its deck may stay dry.")
+        .value("BOTH_ENDPOINTS", HazardRule::BOTH_ENDPOINTS,
+               "Both endpoints lie inside the zone (default); misses edges that cross it.")
+        .value("INTERSECTS", HazardRule::INTERSECTS,
+               "Any part of the edge touches the zone, even with no node inside.");
 
     py::class_<ScenarioConfig>(m, "ScenarioConfig")
         .def(py::init<>())
         .def_readwrite("baseline", &ScenarioConfig::baseline)
         .def_readwrite("blocked_edges", &ScenarioConfig::blocked_edges)
-        .def_readwrite("hazard_footprint", &ScenarioConfig::hazard_footprint);
+        .def_readwrite("hazard_footprint", &ScenarioConfig::hazard_footprint)
+        .def_readwrite("hazard_rule", &ScenarioConfig::hazard_rule,
+                       "Which edges hazard_footprint blocks (HazardRule; default BOTH_ENDPOINTS).")
+        .def_readwrite("edge_geometry", &ScenarioConfig::edge_geometry,
+                       "Optional EdgeGeometry (copied) used by HazardRule.INTERSECTS.");
 
     py::class_<ScenarioResult>(m, "ScenarioResult")
         .def_readonly("baseline", &ScenarioResult::baseline)
@@ -1057,17 +1121,26 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("edges_in_polygon", &edges_in_polygon,
           py::arg("graph"), py::arg("polygon"),
-          "Find graph edges within a polygon (for hazard footprint conversion)");
+          py::arg("rule") = HazardRule::BOTH_ENDPOINTS, py::arg("geometry") = nullptr,
+          "Graph edges inside a polygon as (u, v) pairs, for hazard footprint conversion. `rule` "
+          "decides what counts as inside; `geometry` (an EdgeGeometry aligned with the graph) "
+          "supplies real road shapes for HazardRule.INTERSECTS.",
+          py::call_guard<py::gil_scoped_release>());
 
     m.def("hazard_edge_probabilities",
           [](const ArrayGraph& graph, const std::vector<std::pair<Polygon, double>>& zones,
-             double baseline) {
-              std::vector<double> out = hazard_edge_probabilities(graph, zones, baseline);
+             double baseline, HazardRule rule, const EdgeGeometry* geometry) {
+              std::vector<double> out;
+              {
+                  py::gil_scoped_release release;
+                  out = hazard_edge_probabilities(graph, zones, baseline, rule, geometry);
+              }
               return py::array_t<double>(static_cast<py::ssize_t>(out.size()), out.data());
           },
           py::arg("graph"), py::arg("zones"), py::arg("baseline") = 0.0,
-          "Per-edge failure probability (CSR order) from (polygon, prob) zones; both endpoints "
-          "inside, max wins, bbox-prefiltered.");
+          py::arg("rule") = HazardRule::BOTH_ENDPOINTS, py::arg("geometry") = nullptr,
+          "Per-edge failure probability (CSR order) from (polygon, prob) zones; max wins where "
+          "zones overlap. `rule` and `geometry` as in edges_in_polygon.");
 
     // --- Stochastic fragility (Monte Carlo over per-edge failure probabilities) ---
     py::enum_<StochasticTarget>(m, "StochasticTarget")
@@ -1084,7 +1157,11 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("center", &StochasticFragilityConfig::center)
         .def_readwrite("od_pairs", &StochasticFragilityConfig::od_pairs)
         .def_readwrite("exceedance_thresholds",
-                       &StochasticFragilityConfig::exceedance_thresholds);
+                       &StochasticFragilityConfig::exceedance_thresholds)
+        .def_readwrite("pair_directions", &StochasticFragilityConfig::pair_directions,
+                       "Fail the two directions of a road together, with the larger of their "
+                       "probabilities (default False: every directed edge fails on its own). "
+                       "Parallel roads stay independent; one-way roads are unaffected.");
 
     py::class_<StochasticFragilityResult>(m, "StochasticFragilityResult")
         .def_readonly("mean", &StochasticFragilityResult::mean)
@@ -1107,8 +1184,9 @@ PYBIND11_MODULE(_gravel, m) {
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"),
           py::arg("edge_probabilities"),
           py::arg("config") = StochasticFragilityConfig{},
-          "Distribution of fragility under independent per-edge failures "
-          "(edge fails w.p. edge_probabilities[e]). Monte Carlo over realizations; "
+          "Distribution of fragility under per-edge failures "
+          "(edge fails w.p. edge_probabilities[e], independently of every other edge unless "
+          "config.pair_directions is set). Monte Carlo over realizations; "
           "measures distance inflation + disconnection across probe O-D pairs. "
           "Feed floodplain / hazard-derived probabilities in as the array.",
           py::call_guard<py::gil_scoped_release>());
@@ -1168,7 +1246,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("ensemble_fragility", &ensemble_fragility,
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"), py::arg("config"),
-          "Run county_fragility_index N times with different seeds for variance estimation");
+          "Run county_fragility_index N times with different seeds for variance estimation",
+          py::call_guard<py::gil_scoped_release>());
 
     py::class_<WeightSensitivityConfig>(m, "WeightSensitivityConfig")
         .def(py::init<>())
@@ -1188,7 +1267,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("weight_sensitivity", &weight_sensitivity,
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"), py::arg("config"),
-          "One-at-a-time weight perturbation analysis for composite index stability");
+          "One-at-a-time weight perturbation analysis for composite index stability",
+          py::call_guard<py::gil_scoped_release>());
 
     // --- Edge Confidence ---
 
@@ -1229,7 +1309,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("tiled_fragility_analysis", &tiled_fragility_analysis,
           py::arg("graph"), py::arg("ch"), py::arg("config"),
-          "Run location_fragility across a spatial grid for fragility field mapping");
+          "Run location_fragility across a spatial grid for fragility field mapping",
+          py::call_guard<py::gil_scoped_release>());
 
     // --- Progressive Elimination Fragility ---
 
@@ -1410,11 +1491,11 @@ PYBIND11_MODULE(_gravel, m) {
              py::keep_alive<1, 4>())  // stores ch/idx/graph by ref — keep all three alive
         .def("distance_blocking", &BlockedCHQuery::distance_blocking,
              py::arg("source"), py::arg("target"), py::arg("blocked_edges"),
-             "Distance query with blocked edges");
-
-    m.def("edges_in_polygon", &edges_in_polygon,
-          py::arg("graph"), py::arg("polygon"),
-          "Find all graph edges whose both endpoints fall within a polygon");
+             "Distance query with blocked edges. A (u, v) pair blocks every parallel edge u->v.")
+        .def("distance_blocking_edges", &BlockedCHQuery::distance_blocking_edges,
+             py::arg("source"), py::arg("target"), py::arg("blocked_edges"),
+             "Distance query with individual edges blocked, by index in Graph.to_coo() order. "
+             "Blocking one of several parallel edges leaves the others open.");
 
     // --- Graph edge access ---
 

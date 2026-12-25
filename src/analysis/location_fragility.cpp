@@ -6,6 +6,7 @@
 #include "gravel/core/constants.h"
 #include "gravel/simplify/simplify.h"
 #include "gravel/analysis/betweenness.h"
+#include "node_weights.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -84,6 +85,18 @@ std::vector<SPEdge> find_sp_edges(
     return sp_edges;
 }
 
+// The places isolation is scored against, and how much each one counts.
+struct Targets {
+    std::vector<uint32_t> nodes;    // local node IDs
+    std::vector<uint32_t> bins;     // compass sector of each node
+    std::vector<double> weights;    // people at each node; empty = every node counts once
+    double at_source = 0.0;         // people who live at the source itself: never cut off
+    // Weighted runs only: every populated node per sector. A sample drawn by population tends to
+    // miss thinly populated sectors, which would read as cut off, so coverage looks at all of them.
+    std::vector<std::vector<uint32_t>> populated_by_sector;
+    uint32_t angular_bins = 8;
+};
+
 // Compute isolation risk from distances to sampled target nodes only.
 struct IsolationScore {
     double isolation_risk;
@@ -96,36 +109,37 @@ struct IsolationScore {
 IsolationScore compute_isolation(
     const std::vector<Weight>& dist_blocked,
     const std::vector<Weight>& dist_full,
-    const std::vector<uint32_t>& sample_nodes,
-    const std::vector<uint32_t>& sample_bins,
-    uint32_t angular_bins) {
+    const Targets& targets) {
 
+    const uint32_t angular_bins = targets.angular_bins;
     IsolationScore score{};
-    uint32_t reachable_baseline = 0;
-    uint32_t disconnected = 0;
-    double total_inflation = 0.0;
-    uint32_t inflation_count = 0;
+    // Everyone at the source is reachable at no extra distance (inflation ratio 1).
+    double reachable_baseline = targets.at_source;
+    double disconnected = 0.0;
+    double total_inflation = targets.at_source;
+    double inflation_count = targets.at_source;
 
     std::vector<double> bin_inflation(angular_bins, 0.0);
-    std::vector<uint32_t> bin_count(angular_bins, 0);
+    std::vector<double> bin_count(angular_bins, 0.0);
     std::vector<bool> bin_reachable(angular_bins, false);
 
-    for (size_t i = 0; i < sample_nodes.size(); ++i) {
-        uint32_t v = sample_nodes[i];
+    for (size_t i = 0; i < targets.nodes.size(); ++i) {
+        uint32_t v = targets.nodes[i];
         if (dist_full[v] >= IncrementalSSSP::INF) continue;
-        reachable_baseline++;
-        uint32_t bin = sample_bins[i];
+        const double weight = targets.weights.empty() ? 1.0 : targets.weights[i];
+        reachable_baseline += weight;
+        uint32_t bin = targets.bins[i];
 
         if (dist_blocked[v] >= IncrementalSSSP::INF) {
-            disconnected++;
+            disconnected += weight;
         } else {
             double ratio = static_cast<double>(dist_blocked[v]) /
                            std::max(1.0, static_cast<double>(dist_full[v]));
             ratio = std::min(ratio, 6.0);
-            total_inflation += ratio;
-            inflation_count++;
-            bin_inflation[bin] += ratio;
-            bin_count[bin]++;
+            total_inflation += weight * ratio;
+            inflation_count += weight;
+            bin_inflation[bin] += weight * ratio;
+            bin_count[bin] += weight;
             bin_reachable[bin] = true;
         }
     }
@@ -135,10 +149,16 @@ IsolationScore compute_isolation(
         return score;
     }
 
-    score.disconnected_frac = static_cast<double>(disconnected) / reachable_baseline;
+    score.disconnected_frac = disconnected / reachable_baseline;
     double avg_inflation = (inflation_count > 0) ? total_inflation / inflation_count : 1.0;
     score.distance_inflation = std::min(1.0, (avg_inflation - 1.0) / 5.0);
 
+    for (size_t b = 0; b < targets.populated_by_sector.size(); ++b) {
+        const auto& nodes = targets.populated_by_sector[b];
+        bin_reachable[b] = std::any_of(nodes.begin(), nodes.end(), [&](uint32_t v) {
+            return dist_blocked[v] < IncrementalSSSP::INF;
+        });
+    }
     uint32_t sectors_reachable = 0;
     for (uint32_t b = 0; b < angular_bins; ++b) {
         if (bin_reachable[b]) sectors_reachable++;
@@ -182,9 +202,7 @@ std::vector<double> run_single_trial(
     uint32_t source_local,
     const std::vector<SPEdge>& removal_order,
     uint32_t k_edges,
-    const std::vector<uint32_t>& sample_nodes,
-    const std::vector<uint32_t>& sample_bins,
-    uint32_t angular_bins,
+    const Targets& targets,
     const std::vector<std::vector<Weight>>* dist_full_precomputed = nullptr) {
 
     std::unordered_set<uint64_t> blocked;
@@ -201,8 +219,7 @@ std::vector<double> run_single_trial(
 
     std::vector<double> curve(k_edges + 1);
 
-    auto score = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0],
-                                   sample_nodes, sample_bins, angular_bins);
+    auto score = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0], targets);
     curve[0] = score.isolation_risk;
 
     for (uint32_t i = 0; i < k_edges; ++i) {
@@ -210,12 +227,45 @@ std::vector<double> run_single_trial(
         const auto& e = removal_order[restore_idx];
         sssp.restore_edge(e.local_u, e.local_v, e.weight);
 
-        auto sc = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0],
-                                    sample_nodes, sample_bins, angular_bins);
+        auto sc = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0], targets);
         curve[i + 1] = sc.isolation_risk;
     }
 
     return curve;
+}
+
+// Pick up to `count` candidates with probability proportional to weight, and set the weight each pick
+// stands for so that the picks always add up to the candidates' total. Systematic sampling: lay the
+// candidates end to end (in the given, already shuffled, order) and take evenly spaced points from a
+// random start. With enough room for every candidate this is a full count with exact weights.
+void sample_by_weight(const std::vector<uint32_t>& candidates, const std::vector<double>& weights,
+                      uint32_t count, std::mt19937_64& rng, Targets& targets) {
+    if (candidates.size() <= count) {
+        targets.nodes = candidates;
+        targets.weights = internal::select_node_weights(weights, candidates);
+        return;
+    }
+    if (count == 0) return;
+    double total = 0.0;
+    for (uint32_t v : candidates) total += weights[v];
+    const double step = total / count;
+    double next = step * std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+    uint32_t taken = 0;
+    double cumulative = 0.0;
+    for (std::size_t i = 0; i < candidates.size() && taken < count; ++i) {
+        cumulative += weights[candidates[i]];
+        const bool last = i + 1 == candidates.size();  // rounding must not drop the final points
+        uint32_t hits = 0;
+        while (taken < count && (next < cumulative || last)) {
+            ++hits;
+            ++taken;
+            next += step;
+        }
+        if (hits > 0) {
+            targets.nodes.push_back(candidates[i]);
+            targets.weights.push_back(hits * step);
+        }
+    }
 }
 
 }  // namespace
@@ -227,6 +277,7 @@ LocationFragilityResult location_fragility(
 
     LocationFragilityResult result;
     result.strategy_used = config.strategy;
+    internal::check_node_weights(config.node_weights, graph.node_count(), "location_fragility");
 
     // Step 1: Find source node
     NodeID source = find_nearest_node(graph, config.center);
@@ -301,21 +352,42 @@ LocationFragilityResult location_fragility(
     }
 
     std::mt19937_64 sample_rng(config.seed);
-    uint32_t sample_count = std::min(config.sample_count,
-                                      static_cast<uint32_t>(reachable_nodes.size()));
     std::shuffle(reachable_nodes.begin(), reachable_nodes.end(), sample_rng);
-    std::vector<uint32_t> sample_nodes(reachable_nodes.begin(),
-                                        reachable_nodes.begin() + sample_count);
+    Targets targets;
+    targets.angular_bins = config.angular_bins;
+    if (config.node_weights.empty()) {
+        uint32_t sample_count = std::min(config.sample_count,
+                                          static_cast<uint32_t>(reachable_nodes.size()));
+        targets.nodes.assign(reachable_nodes.begin(), reachable_nodes.begin() + sample_count);
+    } else {
+        // People at the source node are not among those it can lose touch with, just as the source
+        // is never a target in the unweighted score.
+        auto weights = internal::select_node_weights(config.node_weights, sub.new_to_original);
+        if (auto it = sub.original_to_new.find(source); it != sub.original_to_new.end())
+            weights[it->second] = 0.0;
+        // Contracted nodes hand their people to the nearest surviving one, which may be the source.
+        if (use_simplified)
+            weights = carry_node_weights(*sub.graph, simplified.new_to_original, weights);
+        targets.at_source = weights[source_local];
+
+        std::erase_if(reachable_nodes, [&](uint32_t v) { return !(weights[v] > 0.0); });
+        if (reachable_nodes.empty()) return result;  // nobody within reach to be cut off from
+        sample_by_weight(reachable_nodes, weights, config.sample_count, sample_rng, targets);
+    }
 
     // Assign angular bins to sampled nodes
     double bin_width = 2.0 * PI / config.angular_bins;
-    std::vector<uint32_t> sample_bins(sample_count, 0);
-    for (uint32_t i = 0; i < sample_count; ++i) {
-        auto coord = graph.node_coordinate(local.local_to_original[sample_nodes[i]]);
-        if (coord) {
-            double b = bearing(config.center, *coord);
-            sample_bins[i] = static_cast<uint32_t>(b / bin_width) % config.angular_bins;
-        }
+    const auto sector_of = [&](uint32_t v) -> uint32_t {
+        auto coord = graph.node_coordinate(local.local_to_original[v]);
+        if (!coord) return 0;
+        double b = bearing(config.center, *coord);
+        return static_cast<uint32_t>(b / bin_width) % config.angular_bins;
+    };
+    targets.bins.reserve(targets.nodes.size());
+    for (uint32_t v : targets.nodes) targets.bins.push_back(sector_of(v));
+    if (!config.node_weights.empty()) {
+        targets.populated_by_sector.resize(config.angular_bins);
+        for (uint32_t v : reachable_nodes) targets.populated_by_sector[sector_of(v)].push_back(v);
     }
 
     // Step 5: Identify shortest-path edges
@@ -352,9 +424,7 @@ LocationFragilityResult location_fragility(
             std::shuffle(shuffled.begin(), shuffled.end(), rng);
 
             auto trial_curve = run_single_trial(
-                local, source_local, shuffled, k_edges,
-                sample_nodes, sample_bins, config.angular_bins,
-                &dist_full_shared);
+                local, source_local, shuffled, k_edges, targets, &dist_full_shared);
 
             #pragma omp critical
             {
@@ -375,9 +445,9 @@ LocationFragilityResult location_fragility(
         std::vector<ScoredEdge> scored;
         for (const auto& spe : sp_edges) {
             double b = 0.0;
-            auto targets = analysis_graph.outgoing_targets(spe.local_u);
-            for (size_t i = 0; i < targets.size(); ++i) {
-                if (targets[i] == spe.local_v) {
+            auto nbrs = analysis_graph.outgoing_targets(spe.local_u);
+            for (size_t i = 0; i < nbrs.size(); ++i) {
+                if (nbrs[i] == spe.local_v) {
                     uint32_t edge_idx = analysis_graph.raw_offsets()[spe.local_u] + i;
                     if (edge_idx < bet.edge_scores.size()) b = bet.edge_scores[edge_idx];
                     break;
@@ -396,9 +466,7 @@ LocationFragilityResult location_fragility(
         }
 
         auto trial_curve = run_single_trial(
-            local, source_local, removal_order, k_edges,
-            sample_nodes, sample_bins, config.angular_bins,
-            &dist_full_shared);
+            local, source_local, removal_order, k_edges, targets, &dist_full_shared);
 
         result.curve.resize(k_edges + 1);
         for (uint32_t i = 0; i <= k_edges; ++i) {
@@ -429,7 +497,7 @@ LocationFragilityResult location_fragility(
                 IncrementalSSSP sssp(local, sources_vec, trial_blocked, dist_full_shared);
 
                 auto score = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0],
-                                               sample_nodes, sample_bins, config.angular_bins);
+                                               targets);
 
                 #pragma omp critical
                 {
@@ -483,8 +551,7 @@ LocationFragilityResult location_fragility(
         }
 
         IncrementalSSSP sssp(local, sources_vec, max_blocked, dist_full_shared);
-        auto score = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0],
-                                       sample_nodes, sample_bins, config.angular_bins);
+        auto score = compute_isolation(sssp.dist_matrix()[0], sssp.dist_full_matrix()[0], targets);
 
         result.directional_coverage = 1.0 - score.coverage_gap;
         result.directional_fragility = score.per_bin_inflation;

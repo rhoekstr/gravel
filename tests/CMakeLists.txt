@@ -57,6 +57,8 @@ add_executable(gravel_tests
     test_edge_geometry.cpp
     test_network_disruption.cpp
     test_engine_kernels.cpp
+    test_hazard_rule.cpp
+    test_node_weights.cpp
 )
 
 if(GRAVEL_OSMIUM_ENABLED)

@@ -9,6 +9,7 @@
 #include <numeric>
 #include <random>
 #include <stdexcept>
+#include <tuple>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -58,6 +59,80 @@ void build_probes(const ArrayGraph& graph, const ContractionResult& ch,
     }
 }
 
+// The roads of a graph: each directed edge with its reverse twin, if it has one.
+struct RoadPairs {
+    static constexpr EdgeID NO_TWIN = std::numeric_limits<EdgeID>::max();
+    std::vector<EdgeID> twin;    // reverse edge of the same road, or NO_TWIN
+    std::vector<double> prob;    // the road's failure probability (the larger of the twins')
+    std::vector<char> decides;   // does this edge's random draw settle the road?
+};
+
+RoadPairs pair_directions(const std::vector<NodeID>& sources, const std::vector<NodeID>& targets,
+                          const std::vector<Weight>& weights, const std::vector<double>& prob) {
+    const auto m = static_cast<EdgeID>(targets.size());
+    RoadPairs roads;
+    roads.twin.assign(m, RoadPairs::NO_TWIN);
+
+    // NaN never fails, and must not reach the sort below.
+    const auto p_of = [&](EdgeID e) { return prob[e] > 0.0 ? prob[e] : 0.0; };
+    const auto group_of = [&](EdgeID e) {
+        return std::pair(std::min(sources[e], targets[e]), std::max(sources[e], targets[e]));
+    };
+    std::vector<EdgeID> order(m);
+    std::iota(order.begin(), order.end(), EdgeID{0});
+    std::sort(order.begin(), order.end(), [&](EdgeID a, EdgeID b) {
+        return std::tuple(group_of(a), weights[a], p_of(a), a) <
+               std::tuple(group_of(b), weights[b], p_of(b), b);
+    });
+
+    // Walk two sorted lists of unpaired edges and pair the ones whose keys are equal.
+    std::vector<EdgeID> forward, reverse;
+    const auto match = [&](auto key) {
+        std::size_t i = 0, j = 0;
+        while (i < forward.size() && j < reverse.size()) {
+            const EdgeID a = forward[i], b = reverse[j];
+            if (key(a) < key(b)) {
+                ++i;
+            } else if (key(b) < key(a)) {
+                ++j;
+            } else {
+                roads.twin[a] = b;
+                roads.twin[b] = a;
+                ++i;
+                ++j;
+            }
+        }
+        const auto paired = [&](EdgeID e) { return roads.twin[e] != RoadPairs::NO_TWIN; };
+        std::erase_if(forward, paired);
+        std::erase_if(reverse, paired);
+    };
+    for (std::size_t begin = 0, end; begin < order.size(); begin = end) {
+        const auto group = group_of(order[begin]);
+        forward.clear();
+        reverse.clear();
+        for (end = begin; end < order.size() && group_of(order[end]) == group; ++end) {
+            const EdgeID e = order[end];
+            if (sources[e] == targets[e]) continue;  // a self-loop is its own road
+            (sources[e] < targets[e] ? forward : reverse).push_back(e);
+        }
+        match([&](EdgeID e) { return std::pair(weights[e], p_of(e)); });
+        match([&](EdgeID e) { return weights[e]; });
+        match([](EdgeID) { return 0; });
+    }
+
+    // Each edge keeps drawing its own random number, so one-way roads see the same stream as with
+    // pairing off. The first twin that draws decides for both.
+    roads.prob.resize(m);
+    roads.decides.resize(m);
+    for (EdgeID e = 0; e < m; ++e) {
+        const EdgeID t = roads.twin[e];
+        roads.prob[e] = t == RoadPairs::NO_TWIN ? p_of(e) : std::max(p_of(e), p_of(t));
+        roads.decides[e] =
+            p_of(e) > 0.0 && (t == RoadPairs::NO_TWIN || e < t || !(p_of(t) > 0.0));
+    }
+    return roads;
+}
+
 }  // namespace
 
 StochasticFragilityResult stochastic_fragility(
@@ -95,6 +170,10 @@ StochasticFragilityResult stochastic_fragility(
     std::vector<double> prob(edge_probabilities);
     for (auto& p : prob) p = std::clamp(p, 0.0, 1.0);
 
+    RoadPairs roads;
+    if (config.pair_directions)
+        roads = pair_directions(src_of_edge, targets, graph.raw_weights(), prob);
+
     // Per-edge failure counts, summed across runs. Integer addition is associative, so the
     // thread-local → shared reduction below is thread-count invariant.
     std::vector<uint64_t> total_fail(m, 0);
@@ -103,6 +182,7 @@ StochasticFragilityResult stochastic_fragility(
     {
         BlockedCHQuery blocked(ch, idx, graph);
         std::vector<std::pair<NodeID, NodeID>> failed;
+        std::vector<EdgeID> failed_edges;  // pair_directions only
         std::vector<uint64_t> local_fail(m, 0);
 
         #pragma omp for schedule(dynamic)
@@ -111,16 +191,33 @@ StochasticFragilityResult stochastic_fragility(
             std::mt19937_64 rng(config.seed + static_cast<uint64_t>(r) + 1);
             std::uniform_real_distribution<double> unif(0.0, 1.0);
             failed.clear();
-            for (EdgeID e = 0; e < m; ++e)
-                if (prob[e] > 0.0 && unif(rng) < prob[e]) {
-                    failed.push_back({src_of_edge[e], targets[e]});
-                    ++local_fail[e];
+            failed_edges.clear();
+            if (config.pair_directions) {
+                for (EdgeID e = 0; e < m; ++e) {
+                    if (!(prob[e] > 0.0)) continue;
+                    const double draw = unif(rng);
+                    if (!roads.decides[e] || draw >= roads.prob[e]) continue;
+                    for (EdgeID side : {e, roads.twin[e]}) {
+                        if (side == RoadPairs::NO_TWIN) continue;
+                        failed_edges.push_back(side);
+                        ++local_fail[side];
+                    }
                 }
+            } else {
+                for (EdgeID e = 0; e < m; ++e)
+                    if (prob[e] > 0.0 && unif(rng) < prob[e]) {
+                        failed.push_back({src_of_edge[e], targets[e]});
+                        ++local_fail[e];
+                    }
+            }
 
             double sum_infl = 0.0;
             int connected = 0, disconnected = 0;
             for (std::size_t i = 0; i < pairs.size(); ++i) {
-                Weight d = blocked.distance_blocking(pairs[i].first, pairs[i].second, failed);
+                const auto [s, t] = pairs[i];
+                Weight d = config.pair_directions
+                               ? blocked.distance_blocking_edges(s, t, failed_edges)
+                               : blocked.distance_blocking(s, t, failed);
                 if (d < INF_WEIGHT) {
                     sum_infl += d / baseline[i];
                     ++connected;

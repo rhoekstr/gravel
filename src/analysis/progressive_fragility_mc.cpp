@@ -25,6 +25,7 @@
 
 #include "gravel/analysis/progressive_fragility.h"
 #include "progressive_sssp.h"
+#include "node_weights.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -61,7 +62,9 @@ ProgressiveFragilityResult run_monte_carlo(
 
     // Build shared context: local adjacency, OD pairs, baseline SSSP
     auto ctx = build_context(*sub.graph, config.base_config.od_sample_count,
-                             config.base_seed + 999999ULL);
+                             config.base_seed + 999999ULL,
+                             internal::select_node_weights(config.base_config.node_weights,
+                                                           sub.new_to_original));
 
     if (ctx.od_pairs.empty()) return result;
 

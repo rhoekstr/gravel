@@ -7,9 +7,15 @@ The derivation lives in Python — the sub-library DAG keeps ``gravel-fragility`
 hazard-agnostic (probabilities enter the kernel as a plain array) — and the
 spatial predicate reuses the tested :func:`gravel.edges_in_polygon`.
 
-Caveats (disclosed): an edge is "in" a zone only when *both* endpoints fall
-inside it; polygon holes are ignored (slightly over-inclusive); the two directed
-edges of a road share a probability but fail independently in the sampler.
+Caveats (disclosed): by default an edge is "in" a zone only when *both* endpoints
+fall inside it, which misses roads that merely cross a narrow zone; pass
+``rule=HazardRule.INTERSECTS`` to catch those. INTERSECTS is a plan-view test, so
+it also flags a bridge that spans a flood zone although its deck may stay dry —
+decide how to treat bridges, e.g. by lowering the probability of edges whose OSM
+``bridge`` tag is set. Polygon holes are ignored under either rule (slightly
+over-inclusive); the two directed edges of a road share a probability but fail
+independently in the sampler unless ``StochasticFragilityConfig.pair_directions``
+is set.
 """
 
 from __future__ import annotations
@@ -20,23 +26,37 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .. import _gravel
-from .._gravel import Coord, Polygon
+from .._gravel import Coord, HazardRule, Polygon
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
 
     pass
 
 
-def hazard_edge_probabilities(graph, zones, *, baseline: float = 0.0) -> np.ndarray:
+def hazard_edge_probabilities(
+    graph,
+    zones,
+    *,
+    baseline: float = 0.0,
+    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    geometry=None,
+) -> np.ndarray:
     """Per-edge failure probability from ``(gravel.Polygon, probability)`` zones.
 
-    An edge takes a zone's probability when both endpoints fall inside the ring;
-    where zones overlap, the **maximum** wins. Delegates to the C++ engine, which
-    bbox-pre-filters and caches per-node point-in-polygon results. Returns a
-    float64 array in CSR edge order, ready for :func:`gravel.stochastic_fragility`.
+    An edge takes a zone's probability when ``rule`` places it inside the ring;
+    where zones overlap, the **maximum** wins; edges in no zone get ``baseline``.
+    The default rule needs both endpoints inside. ``HazardRule.INTERSECTS`` flags
+    every edge that touches the zone, using the real road shapes when a
+    ``geometry`` (:class:`gravel.EdgeGeometry` aligned with ``graph``, e.g.
+    ``simplify_graph(...).edge_geometry``) is given and straight segments
+    otherwise. It flags bridges over a flood zone too, although the deck may stay
+    dry. Returns a float64 array in CSR edge order, ready for
+    :func:`gravel.stochastic_fragility`.
     """
     return np.asarray(
-        _gravel.hazard_edge_probabilities(graph, list(zones), float(baseline)),
+        _gravel.hazard_edge_probabilities(
+            graph, list(zones), float(baseline), rule, geometry
+        ),
         dtype=np.float64,
     )
 
@@ -61,6 +81,8 @@ def edge_probabilities_from_frame(
     code_probabilities: Mapping[str, float],
     baseline: float = 0.0,
     default_probability: float | None = None,
+    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    geometry=None,
 ) -> np.ndarray:
     """Per-edge failure probability from a hazard ``GeoDataFrame``.
 
@@ -68,7 +90,8 @@ def edge_probabilities_from_frame(
     ``code_probabilities`` (severity/zone code -> probability in ``[0, 1]``), and
     marks the edges inside it. Shared by every hazard dataset's
     ``edge_probabilities``. Polygons whose code is absent from the table take
-    ``default_probability`` (``None`` skips them). Requires geopandas.
+    ``default_probability`` (``None`` skips them). ``rule`` and ``geometry`` are as
+    in :func:`hazard_edge_probabilities`. Requires geopandas.
     """
     try:
         import geopandas  # noqa: F401
@@ -91,4 +114,6 @@ def edge_probabilities_from_frame(
             continue
         for ring in rings_from_geometry(geom):
             zones.append((ring, float(prob)))
-    return hazard_edge_probabilities(graph, zones, baseline=baseline)
+    return hazard_edge_probabilities(
+        graph, zones, baseline=baseline, rule=rule, geometry=geometry
+    )

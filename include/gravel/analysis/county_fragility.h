@@ -29,8 +29,12 @@ struct CountyFragilityConfig {
 
     /// Optional per-node importance weights for O-D sampling.
     /// Indexed by ORIGINAL graph node IDs (before subgraph extraction).
-    /// Weights for nodes outside the polygon boundary are ignored.
-    /// Empty = uniform sampling.
+    /// Weights for nodes outside the polygon boundary are ignored; at least two inside
+    /// it must be positive. Must have one finite, non-negative entry per full-graph node,
+    /// or std::invalid_argument is thrown. Empty = uniform sampling.
+    ///
+    /// Only the sampled O-D ratios depend on this, and those are all 1.0 unless
+    /// `blocked_edges` is set (scenario and progressive analyses set it).
     std::vector<double> node_weights;
 
     /// Optional edges to treat as blocked (removed) during analysis.

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <stdexcept>
 #include <vector>
 
 namespace gravel {
@@ -11,6 +12,9 @@ UncertaintyResult ensemble_fragility(
     const ContractionResult& ch,
     const ShortcutIndex& idx,
     const EnsembleConfig& config) {
+
+    if (config.num_runs == 0)
+        throw std::invalid_argument("ensemble_fragility: num_runs must be > 0");
 
     UncertaintyResult result;
     result.ensemble.resize(config.num_runs);
@@ -57,6 +61,9 @@ WeightSensitivityResult weight_sensitivity(
     const ContractionResult& ch,
     const ShortcutIndex& idx,
     const WeightSensitivityConfig& config) {
+
+    if (config.grid_points < 2)
+        throw std::invalid_argument("weight_sensitivity: grid_points must be at least 2");
 
     WeightSensitivityResult result;
     const auto& base = config.base_config.weights;

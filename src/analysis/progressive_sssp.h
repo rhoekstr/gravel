@@ -131,10 +131,12 @@ struct StrategyContext {
 };
 
 /// Build strategy context: local adjacency, OD pairs, baseline SSSP.
+/// `node_weights` is per subgraph node; empty = sample OD pairs uniformly.
 inline StrategyContext build_context(
     const ArrayGraph& subgraph,
     uint32_t od_count,
-    uint64_t seed) {
+    uint64_t seed,
+    const std::vector<double>& node_weights = {}) {
 
     StrategyContext ctx;
     ctx.adj = build_local_adj(subgraph);
@@ -144,12 +146,14 @@ inline StrategyContext build_context(
 
     std::mt19937_64 rng(seed);
     std::uniform_int_distribution<LocalID> ndist(0, N - 1);
+    std::discrete_distribution<LocalID> weighted(node_weights.begin(), node_weights.end());
+    const auto draw = [&] { return node_weights.empty() ? ndist(rng) : weighted(rng); };
     if (od_count == 0) od_count = 20;
 
     std::unordered_map<LocalID, std::vector<Weight>> sssp_cache;
 
     for (uint32_t att = 0; att < od_count * 5 && ctx.od_pairs.size() < od_count; ++att) {
-        LocalID s = ndist(rng), t = ndist(rng);
+        const LocalID s = draw(), t = draw();
         if (s == t) continue;
         auto& ds = sssp_cache[s];
         if (ds.empty()) ds = sssp(ctx.adj, s, empty_blocked);

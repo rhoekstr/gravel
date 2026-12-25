@@ -124,6 +124,7 @@ target_link_libraries(gravel-ch PUBLIC gravel-core)
 add_library(gravel-simplify
     src/simplify/simplify.cpp
     src/simplify/degree2.cpp
+    src/simplify/node_weights.cpp
     src/simplify/ch_pruning.cpp
     src/simplify/degradation.cpp
     src/simplify/bridges.cpp

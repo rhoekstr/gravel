@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from .._gravel import HazardRule
 from ._arcgis import query_layer
 from ._hazard import edge_probabilities_from_frame
 from ._provenance import Provenance
@@ -98,6 +99,8 @@ def edge_probabilities(
     zone_probabilities: dict[str, float] | None = None,
     baseline: float = 0.0,
     default_probability: float | None = None,
+    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    geometry=None,
 ):
     """Per-edge closure probability from an NFHL flood-zone ``GeoDataFrame``.
 
@@ -105,10 +108,16 @@ def edge_probabilities(
     :data:`EVENT_CLOSURE`; pass :data:`ANNUAL_PROBABILITY` for annualized risk)
     and marks the graph edges inside it. Returns a float64 array in CSR edge order
     for :func:`gravel.stochastic_fragility`.
+
+    By default an edge counts only when both endpoints are inside a polygon.
+    ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
+    their real shape if ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is
+    given; it is a plan-view test, so bridges over a zone are flagged too.
     """
     table = zone_probabilities if zone_probabilities is not None else EVENT_CLOSURE
     return edge_probabilities_from_frame(
         graph, footprint,
         code_field=zone_field, code_probabilities=table,
         baseline=baseline, default_probability=default_probability,
+        rule=rule, geometry=geometry,
     )

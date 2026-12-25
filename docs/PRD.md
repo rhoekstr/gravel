@@ -390,8 +390,9 @@ probabilities enter fragility as arrays, derivation in geo/Python).
     `NFHL_ANNUAL_PROBABILITY` annual-exceedance tables), feeding `stochastic_fragility`; the
     geopandas-free `hazard_edge_probabilities` core generalizes to any polygonal hazard (wildfire,
     landslide, storm surge). Reuses the shipped `edges_in_polygon`; derivation lives in Python, fed to
-    fragility as an input array (DAG-clean). *Not yet done:* elevation-refined exposure, and finer
-    edge–zone matching once real edge geometry lands (2B) — today's predicate is both-endpoints-inside.
+    fragility as an input array (DAG-clean). True edge–zone
+    intersection along real road shapes is opt-in via `HazardRule.INTERSECTS` (3.2). *Not yet done:*
+    elevation-refined exposure (a bridge deck above the flood is still flagged).
 - **Cascading failure — Motter–Lai style (experimental).** Load = betweenness (already computed),
   capacity = (1+α)×initial load; remove an edge → redistribute → fail anything over capacity →
   iterate to a fixed point. Built on existing betweenness + `progressive_fragility` machinery; no

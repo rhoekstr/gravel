@@ -39,6 +39,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING
 
+from .._gravel import HazardRule
 from ._arcgis import query_layer
 from ._hazard import edge_probabilities_from_frame
 from ._provenance import Provenance
@@ -160,6 +161,8 @@ def edge_probabilities(
     category_probabilities: dict[str, float] | None = None,
     baseline: float = 0.0,
     default_probability: float | None = None,
+    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    geometry=None,
 ):
     """Per-edge failure probability from a USDM drought ``GeoDataFrame``.
 
@@ -171,6 +174,11 @@ def edge_probabilities(
     The table is keyed by the ``DM`` value as a string ("0".."4"), matching how the
     shared overlay stringifies codes — identical whether the frame came from the
     GeoJSON, the shapefile, or the ArcGIS service.
+
+    By default an edge counts only when both endpoints are inside a polygon.
+    ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
+    their real shape if ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is
+    given; it is a plan-view test, so bridges over a zone are flagged too.
     """
     table = (
         category_probabilities
@@ -181,4 +189,5 @@ def edge_probabilities(
         graph, footprint,
         code_field=category_field, code_probabilities=table,
         baseline=baseline, default_probability=default_probability,
+        rule=rule, geometry=geometry,
     )
