@@ -156,9 +156,13 @@ Only available when built with `GRAVEL_USE_OSMIUM=ON`.
 .. autofunction:: gravel.datasets.osm.load_with_metadata
 ```
 
-## Edge Sampling
+## Sampling
 
 ```{eval-rst}
+.. autoclass:: SamplingConfig
+    :members:
+.. autofunction:: stratified_sample
+.. autofunction:: carry_node_weights
 .. autoclass:: SamplingStrategy
     :members:
 .. autoclass:: SamplerConfig

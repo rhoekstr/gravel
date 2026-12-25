@@ -670,7 +670,10 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("betweenness_samples", &CountyFragilityConfig::betweenness_samples)
         .def_readwrite("od_sample_count", &CountyFragilityConfig::od_sample_count)
         .def_readwrite("seed", &CountyFragilityConfig::seed)
-        .def_readwrite("weights", &CountyFragilityConfig::weights);
+        .def_readwrite("weights", &CountyFragilityConfig::weights)
+        .def_readwrite("node_weights", &CountyFragilityConfig::node_weights,
+                       "Weight per node of the full graph (e.g. population): O-D pairs are sampled in "
+                       "proportion to it. Empty (default) samples nodes uniformly.");
 
     py::class_<CountyFragilityResult>(m, "CountyFragilityResult")
         .def_readonly("composite_index", &CountyFragilityResult::composite_index)
@@ -770,7 +773,10 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("distance_strata", &SamplingConfig::distance_strata)
         .def_readwrite("long_distance_weight", &SamplingConfig::long_distance_weight)
         .def_readwrite("long_distance_threshold", &SamplingConfig::long_distance_threshold)
-        .def_readwrite("seed", &SamplingConfig::seed);
+        .def_readwrite("seed", &SamplingConfig::seed)
+        .def_readwrite("node_weights", &SamplingConfig::node_weights,
+                       "Weight per node (e.g. population): origins and destinations are drawn in "
+                       "proportion to it. Empty (default) samples nodes uniformly.");
 
     m.def("stratified_sample", &stratified_sample,
           py::arg("graph"), py::arg("ch"), py::arg("config") = SamplingConfig{},
@@ -805,7 +811,10 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("strategy", &LocationFragilityConfig::strategy)
         .def_readwrite("monte_carlo_runs", &LocationFragilityConfig::monte_carlo_runs)
         .def_readwrite("betweenness_samples", &LocationFragilityConfig::betweenness_samples)
-        .def_readwrite("seed", &LocationFragilityConfig::seed);
+        .def_readwrite("seed", &LocationFragilityConfig::seed)
+        .def_readwrite("node_weights", &LocationFragilityConfig::node_weights,
+                       "Weight per node of the graph (e.g. population), so isolation is measured over "
+                       "people rather than intersections. Empty (default) counts every node once.");
 
     py::class_<LocationKLevel>(m, "LocationKLevel")
         .def_readonly("k", &LocationKLevel::k)
@@ -1005,6 +1014,12 @@ PYBIND11_MODULE(_gravel, m) {
           py::arg("graph"), py::arg("policy") = ParallelWeightPolicy::MIN,
           "Collapse parallel edges (same ordered node pair) into one, merging weights per policy. "
           "Opt-in: parallel edges are meaningful (redundancy) by default. Returns a new Graph.");
+
+    m.def("carry_node_weights", &carry_node_weights,
+          py::arg("original"), py::arg("new_to_original"), py::arg("node_weights"),
+          "Move per-node weights (e.g. population) onto a simplified graph: each removed node's "
+          "weight goes to the surviving node nearest to it, so the total is kept. Pass "
+          "SimplificationResult.new_to_original; returns one weight per simplified node.");
 
     // Edge labels for category filtering
     py::class_<EdgeCategoryLabels>(m, "EdgeCategoryLabels")

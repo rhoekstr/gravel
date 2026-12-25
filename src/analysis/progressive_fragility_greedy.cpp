@@ -1,5 +1,6 @@
 #include "gravel/analysis/progressive_fragility.h"
 #include "progressive_sssp.h"
+#include "node_weights.h"
 #include <algorithm>
 #include <utility>
 #include <unordered_map>
@@ -78,7 +79,9 @@ ProgressiveFragilityResult run_greedy_betweenness(
     // Step 2: Build shared SSSP context
     auto ctx = build_context(*subgraph.graph,
                              std::max(config.base_config.od_sample_count, 20u),
-                             config.base_config.seed);
+                             config.base_config.seed,
+                             internal::select_node_weights(config.base_config.node_weights,
+                                                           subgraph.new_to_original));
     if (ctx.od_pairs.empty()) return result;
 
     const size_t ns = ctx.sources.size();

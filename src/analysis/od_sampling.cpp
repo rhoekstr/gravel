@@ -1,5 +1,6 @@
 #include "gravel/analysis/od_sampling.h"
 #include "gravel/ch/ch_query.h"
+#include "node_weights.h"
 #include <random>
 #include <algorithm>
 #include <numeric>
@@ -17,13 +18,15 @@ std::vector<std::pair<NodeID, NodeID>> stratified_sample(
 
     NodeID n = graph.node_count();
     if (n < 2) return {};
+    internal::check_node_weights(config.node_weights, n, "stratified_sample");
+    internal::check_weights_span_two_nodes(config.node_weights, "stratified_sample");
 
     std::mt19937_64 rng(config.seed);
     CHQuery chq(ch);
 
     // Build node sampler: uniform or weighted
     std::function<NodeID(std::mt19937_64&)> sample_node;
-    if (!config.node_weights.empty() && config.node_weights.size() == n) {
+    if (!config.node_weights.empty()) {
         std::discrete_distribution<NodeID> weighted_dist(
             config.node_weights.begin(), config.node_weights.end());
         sample_node = [weighted_dist](std::mt19937_64& rng) mutable {

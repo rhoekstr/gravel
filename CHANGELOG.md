@@ -24,10 +24,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   independently, and one-way roads fail exactly as before. Off by default, with results unchanged.
 - `BlockedCHQuery.distance_blocking_edges` blocks individual edges by index, so closing one of several
   parallel edges leaves the others open. `distance_blocking` still closes them all.
+- **Weight results by people with `node_weights`.** `LocationFragilityConfig.node_weights` measures
+  isolation over the people in range instead of over intersections; people on roads the internal
+  contraction removes are carried to the nearest surviving node rather than lost. `node_weights` on
+  `SamplingConfig` and `CountyFragilityConfig` is now available in Python. All three reject a wrong
+  length, negative or non-finite values, and all-zero weights. Leaving them empty changes nothing.
+- `carry_node_weights` moves per-node weights onto a graph simplified by `simplify_graph`.
 - `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
   disconnected.
 
 ### Fixed
+- **`CountyFragilityConfig.node_weights` was ignored** (C++ only; Python did not expose it). County and
+  progressive analyses now sample O-D pairs by it, as documented.
+- `stratified_sample` fell back to uniform sampling when `SamplingConfig.node_weights` had the wrong
+  length. It now throws `std::invalid_argument`.
 - **`stochastic_fragility` scored a fully severed run as zero inflation**, below the 1.0 of an intact
   network, so results looked *better* as failures became near-certain. Such a run is now infinite. The
   percentiles and `exceedance` count it; `mean` / `std_dev` cover the runs with a surviving pair.

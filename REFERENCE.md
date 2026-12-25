@@ -894,6 +894,24 @@ Defined in `gravel/analysis/location_fragility.h`. Measures isolation risk for a
 | `monte_carlo_runs` | `uint32_t` | `20` | MC trials (MONTE_CARLO only). |
 | `betweenness_samples` | `uint32_t` | `100` | Betweenness sample sources (GREEDY_BETWEENNESS only). |
 | `seed` | `uint64_t` | `42` | Random seed. |
+| `node_weights` | `vector<double>` | empty | Weight per node of `graph` (population, jobs, …). Empty = every node counts once. See below. |
+
+**Counting people instead of intersections (`node_weights`).** With weights set, the disconnected share
+is a share of the people in range, distance inflation is averaged over people, and a compass sector
+counts as covered only if someone in it can still be reached. Target nodes are sampled in proportion to
+weight; when `sample_count` is at least the number of populated nodes, all of them are counted exactly.
+Coverage always checks every populated node, because a sample drawn by population tends to miss thinly
+populated sectors.
+
+- The internal degree-2 contraction removes most nodes. Each removed node's weight moves to the nearest
+  surviving node (`carry_node_weights`, §9), so nobody is lost, but people part-way along a road are
+  treated as living at its nearer end.
+- The source node's own weight does not count. People contracted onto the source do, as connected.
+- Sectors with nobody in them count as uncovered even before any road fails, so
+  `baseline_isolation_risk` can be above 0. Compare against it.
+- If nobody is within reach the result has an empty curve and a risk of 0.
+- `std::invalid_argument` (`ValueError`) if the length is not `graph.node_count()`, or a weight is
+  negative or not finite, or they are all zero. The same rules apply in `tiled_fragility_analysis`.
 
 ### Selection Strategies
 
@@ -1058,6 +1076,22 @@ bridge); after condensing, that span is a single edge and *is* a bridge. Node co
 preserved; the graph stays directed (a two-way road is two opposite edges, not a parallel pair), and
 self-loops pass through. Operates on topology + primary weight only — external per-edge overlays (e.g.
 `NetworkGraph` capacity) are not carried through and must be merged separately (typically summed).
+
+### carry_node_weights
+
+```cpp
+std::vector<double> carry_node_weights(const ArrayGraph& original,
+                                       const std::vector<NodeID>& new_to_original,
+                                       const std::vector<double>& node_weights);
+```
+
+Python: `gravel.carry_node_weights(graph, result.new_to_original, weights) -> list[float]`.
+
+Move per-node weights (population, jobs, …) onto a simplified graph. A surviving node keeps its own
+weight; each removed node's weight goes to the surviving node nearest to it along the original network,
+ignoring edge direction (ties go to the lower new ID). The total is kept, except that a connected
+component with no survivor at all — an isolated ring of degree-2 nodes — is dropped along with its
+weight.
 
 ### Edge Category Labels
 
@@ -1859,7 +1893,9 @@ std::cout << "Total in filtered graph: " << classification.bridges.size() << "\n
 
 ### 17.5 Population-Weighted OD Sampling
 
-Defined in `gravel/analysis/od_sampling.h`. New field on `SamplingConfig`. Also available on `CountyFragilityConfig`.
+Defined in `gravel/analysis/od_sampling.h`. A field on `SamplingConfig` and on `CountyFragilityConfig`,
+in C++ and Python. (Before 3.2 the county field was accepted but ignored.) For isolation of a single
+place, see `LocationFragilityConfig.node_weights`.
 
 **Why:** Uniform node sampling treats every graph node equally, but road networks have far more nodes along residential cul-de-sacs than near hospitals, shelters, and highway interchanges. This over-represents low-traffic dead-end roads relative to their actual human significance. Population-weighted sampling (using any external importance measure — population density, facility locations, traffic counts) ensures that fragility is measured for the routes that matter most.
 
@@ -1869,13 +1905,19 @@ Defined in `gravel/analysis/od_sampling.h`. New field on `SamplingConfig`. Also 
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `node_weights` | `vector<double>` | empty | Optional per-node importance weights. When non-empty, must have `graph.node_count()` entries. Nodes are sampled proportionally to their weight. Higher weight = more likely to be selected as origin or destination. Empty = uniform sampling (v1.x behavior). |
+| `node_weights` | `vector<double>` | empty | Optional per-node importance weights. When non-empty, must have `graph.node_count()` finite, non-negative entries, at least two of them positive; anything else throws `std::invalid_argument`. Nodes are sampled proportionally to their weight. Higher weight = more likely to be selected as origin or destination. Empty = uniform sampling (v1.x behavior). |
 
 **On `CountyFragilityConfig`:**
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `node_weights` | `vector<double>` | empty | Per-node importance weights indexed by ORIGINAL graph node IDs (before subgraph extraction). Weights for nodes outside the polygon boundary are ignored. Empty = uniform sampling. |
+| `node_weights` | `vector<double>` | empty | Per-node importance weights indexed by ORIGINAL graph node IDs (before subgraph extraction). Weights for nodes outside the polygon boundary are ignored. Same validity rules, with two positive weights needed inside the boundary. With a simplified `AnalysisContext`, contracted nodes pass their weight on (`carry_node_weights`). Progressive elimination samples its O-D pairs by `base_config.node_weights` too. Empty = uniform sampling. |
+
+**What the county weights change.** They decide which O-D pairs land in `sampled_fragilities` and hence
+the `fragility_p*` percentiles and the route-fragility part of `composite_index`. Those ratios compare
+distances with and without `blocked_edges`, so with nothing blocked every ratio is 1.0 and the weights
+(like the seed) leave the composite unchanged. They matter in `scenario_fragility`, in
+`progressive_fragility`, and whenever you set `blocked_edges` in C++.
 
 #### Example
 

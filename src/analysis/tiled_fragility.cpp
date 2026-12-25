@@ -1,5 +1,6 @@
 #include "gravel/analysis/tiled_fragility.h"
 #include "gravel/core/constants.h"
+#include "node_weights.h"
 #include <cmath>
 
 namespace gravel {
@@ -8,6 +9,10 @@ TiledFragilityResult tiled_fragility_analysis(
     const ArrayGraph& graph,
     const ContractionResult& ch,
     const TileConfig& config) {
+
+    // Reject bad input here: an exception must not escape the parallel loop below.
+    internal::check_node_weights(config.location_config.node_weights, graph.node_count(),
+                                 "tiled_fragility_analysis");
 
     TiledFragilityResult result;
 

@@ -1,5 +1,6 @@
 #include "gravel/analysis/progressive_fragility.h"
 #include "gravel/core/subgraph.h"
+#include "node_weights.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -160,6 +161,13 @@ ProgressiveFragilityResult progressive_fragility(
     // Step 1: Extract subgraph to get candidate edge pool
     auto sub = extract_subgraph(graph, config.base_config.boundary);
     if (!sub.graph || sub.graph->node_count() < 2) return result;
+
+    // Reject bad weights here: the strategies run in parallel regions an exception must not escape.
+    internal::check_node_weights(config.base_config.node_weights, graph.node_count(),
+                                 "progressive_fragility");
+    internal::check_weights_span_two_nodes(
+        internal::select_node_weights(config.base_config.node_weights, sub.new_to_original),
+        "progressive_fragility");
 
     result.subgraph_nodes = sub.graph->node_count();
     result.subgraph_edges = sub.graph->edge_count();

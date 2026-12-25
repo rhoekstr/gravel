@@ -50,6 +50,19 @@ struct LocationFragilityConfig {
     uint32_t betweenness_samples = 100;
 
     uint64_t seed = 42;
+
+    /// Optional weight per node of the graph passed in (population, jobs, …). When set, isolation is
+    /// measured over people rather than intersections: the disconnected share is a share of the
+    /// people in range, distance inflation is averaged over people, a compass sector counts as
+    /// covered only if someone in it can be reached (checked over all populated nodes, not just the
+    /// sample), and target nodes are sampled in proportion to their weight. Nodes the internal degree-2 contraction removes pass their weight to the nearest
+    /// surviving node (see `carry_node_weights`). The source node's own weight does not count: its
+    /// people are never cut off from it.
+    ///
+    /// Empty (default) = every node counts once. Otherwise must have `graph.node_count()` finite,
+    /// non-negative entries with a positive total, or `std::invalid_argument` is thrown. If nobody
+    /// is within reach of the center the result has no curve and a risk of 0.
+    std::vector<double> node_weights;
 };
 
 /// Per-k-level statistics on the isolation degradation curve.

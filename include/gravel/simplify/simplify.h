@@ -220,4 +220,21 @@ enum class ParallelWeightPolicy {
 ArrayGraph condense_parallel_edges(const ArrayGraph& graph,
                                    ParallelWeightPolicy policy = ParallelWeightPolicy::MIN);
 
+/// Move per-node weights (population, jobs, …) onto a simplified graph without losing any.
+///
+/// A surviving node keeps its own weight; the weight of each removed node goes to the surviving node
+/// nearest to it along the original network, ignoring edge direction (ties go to the lower new ID).
+/// The total is preserved, except for a connected component with no survivor at all, whose weight has
+/// nowhere to go and is dropped (an isolated ring of degree-2 nodes, say).
+///
+/// @param original         the graph before simplification.
+/// @param new_to_original  `SimplificationResult::new_to_original`.
+/// @param node_weights     one weight per node of @p original.
+/// @return one weight per simplified node.
+/// @throws std::invalid_argument if @p node_weights does not match @p original.
+std::vector<double> carry_node_weights(
+    const ArrayGraph& original,
+    const std::vector<NodeID>& new_to_original,
+    const std::vector<double>& node_weights);
+
 }  // namespace gravel

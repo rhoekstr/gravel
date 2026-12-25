@@ -14,9 +14,10 @@ struct SamplingConfig {
     uint64_t seed = 42;
 
     /// Optional per-node importance weights for non-uniform sampling.
-    /// When non-empty (must have graph.node_count() entries), nodes are sampled
-    /// proportionally to their weight. Higher weight = more likely to be selected
-    /// as origin or destination.
+    /// When non-empty, nodes are sampled proportionally to their weight: higher
+    /// weight = more likely to be selected as origin or destination. Must have
+    /// graph.node_count() finite, non-negative entries, at least two of them
+    /// positive; anything else throws std::invalid_argument.
     ///
     /// Why: Uniform node sampling over-represents dead-end residential streets
     /// relative to their actual human significance. Population-weighted sampling

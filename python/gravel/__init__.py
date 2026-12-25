@@ -155,6 +155,7 @@ from ._gravel import (  # noqa: E402
     build_ch_with_config,
     build_reduced_geography_graph,  # geo adapter for RegionAssignment
     capacity_weighted_importance,
+    carry_node_weights,
     cascade_fragility,
     cascade_vs_alpha,
     classify_closure_risk,
@@ -274,7 +275,7 @@ __all__ = [
     "FragilityValidationReport", "validate_fragility", "validate_shortcut_interaction",
     # Graph simplification + edge geometry
     "SimplificationConfig", "SimplificationResult", "simplify_graph", "EdgeGeometry",
-    "condense_parallel_edges", "ParallelWeightPolicy",
+    "condense_parallel_edges", "ParallelWeightPolicy", "carry_node_weights",
     # Network analysis
     "SubgraphResult", "extract_subgraph",
     "algebraic_connectivity", "BetweennessConfig", "BetweennessResult", "edge_betweenness",
