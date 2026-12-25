@@ -23,7 +23,11 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import pyproj
+import shapely
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import breadth_first_order, connected_components
 from shapely.geometry import mapping
 from shapely.ops import transform
 
@@ -85,7 +89,45 @@ def extract_county_pbf(state_pbf, county_geojson_path, output_pbf):
         raise RuntimeError(f"osmium extract failed: {result.stderr}")
 
 
-def analyze_county(county_pbf, centroid_lat, centroid_lon, radius_meters, mc_runs=20):
+def meters_from(lat, lon, lats, lons):
+    """Great-circle distance from one point to many, in meters."""
+    a, b = np.radians(lat), np.radians(lats)
+    h = (np.sin((b - a) / 2) ** 2
+         + np.cos(a) * np.cos(b) * np.sin(np.radians(lons - lon) / 2) ** 2)
+    return 2 * 6371000.0 * np.arcsin(np.sqrt(h))
+
+
+def center_on_main_roads(graph, geom, lat, lon, radius_meters):
+    """Return (lat, lon, meters moved): a center that stands on the county's main road network.
+
+    The road point nearest the centroid may be a driveway or track that OpenStreetMap joins to
+    nothing. Measured from there a county scores 0 or 0.7 whatever its roads are like. The centroid
+    is kept if that point can reach the main network, the largest set of mutually reachable points
+    inside the county. Otherwise the center moves to the nearest point that can. It also moves when
+    the centroid has no such road within the radius, as in an island county centered on water.
+    """
+    src, dst, _ = graph.to_coo()
+    n = graph.node_count
+    roads = csr_matrix((np.ones(len(src), dtype=np.int8), (src, dst)), shape=(n, n))
+    _, piece = connected_components(roads, directed=True, connection="strong")
+    coords = np.asarray(graph.node_coordinates())
+    inside = shapely.contains_xy(geom, coords[:, 1], coords[:, 0])
+    if not inside.any():
+        return lat, lon, 0.0
+    main = np.bincount(piece[inside]).argmax()
+    # Walk the roads backward from the main network to find every point that leads to it.
+    leads_there = np.zeros(n, dtype=bool)
+    leads_there[breadth_first_order(roads.T.tocsr(), np.flatnonzero(piece == main)[0],
+                                    return_predecessors=False)] = True
+    away = meters_from(lat, lon, coords[:, 0], coords[:, 1])
+    nearest = away.argmin()
+    if leads_there[nearest] and away[nearest] <= radius_meters:
+        return lat, lon, 0.0
+    best = np.where(leads_there, away, np.inf).argmin()
+    return float(coords[best, 0]), float(coords[best, 1]), float(away[best])
+
+
+def analyze_county(county_pbf, geom, centroid_lat, centroid_lon, radius_meters, mc_runs=20):
     """Run location_fragility on a county PBF extract. Returns result dict or None."""
     try:
         g = gravel.datasets.osm.load(county_pbf)
@@ -109,8 +151,9 @@ def analyze_county(county_pbf, centroid_lat, centroid_lon, radius_meters, mc_run
             "notes": f"ch_build_error: {e}",
         }
 
+    lat, lon, moved = center_on_main_roads(g, geom, centroid_lat, centroid_lon, radius_meters)
     cfg = gravel.LocationFragilityConfig()
-    cfg.center = gravel.Coord(centroid_lat, centroid_lon)
+    cfg.center = gravel.Coord(lat, lon)
     cfg.radius_meters = radius_meters
     cfg.monte_carlo_runs = mc_runs
     cfg.removal_fraction = 0.10
@@ -140,6 +183,7 @@ def analyze_county(county_pbf, centroid_lat, centroid_lon, radius_meters, mc_run
         "graph_edges": graph_edges,
         "radius_meters": radius_meters,
         "mc_runs": mc_runs,
+        "center_moved_meters": round(moved),
         "notes": "",
     }
 
@@ -168,7 +212,7 @@ def _process_one_county(task):
             feature = {"type": "Feature", "geometry": mapping(buffered), "properties": {}}
             json.dump({"type": "FeatureCollection", "features": [feature]}, tmp)
         extract_county_pbf(state_pbf, tmp_geojson, county_pbf)
-        result = analyze_county(county_pbf, centroid_y, centroid_x, radius, mc_runs)
+        result = analyze_county(county_pbf, geom, centroid_y, centroid_x, radius, mc_runs)
     except Exception as e:
         result = {"notes": f"error: {e}"}
     finally:
@@ -266,7 +310,8 @@ def main():
         "reachable_nodes", "sp_edges_total", "sp_edges_removed",
         "subgraph_nodes", "subgraph_edges",
         "directional_coverage", "directional_asymmetry",
-        "graph_nodes", "graph_edges", "radius_meters", "mc_runs", "notes",
+        "graph_nodes", "graph_edges", "radius_meters", "mc_runs",
+        "center_moved_meters", "notes",
     ]
     csv_file = open(csv_path, "a" if csv_exists else "w", newline="")
     writer = csv.DictWriter(csv_file, fieldnames=csv_fields)

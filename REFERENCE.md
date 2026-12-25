@@ -904,6 +904,13 @@ Defined in `gravel/analysis/location_fragility.h`. Measures isolation risk for a
 | `isolation_weights` | `IsolationWeights` | 0.5 / 0.3 / 0.2 | Balance of the three parts of the risk score (see Composite Score Formula). |
 | `node_weights` | `vector<double>` | empty | Weight per node of `graph` (population, jobs, …). Empty = every node counts once. See below. |
 
+**Where the analysis starts.** It starts from the road point nearest `center`. If that point is a bend the
+internal simplification removes, the nearest surviving point on the same connected roads stands in. The
+nearest point may itself be on a fragment, such as a driveway the map joins to nothing; the risk then
+describes the fragment, usually as exactly 0 or 0.7. **Check that `reachable_nodes` is not far below
+`subgraph_nodes`**, and if it is, move `center` onto the network you mean
+(`center_on_main_roads` in `scripts/national_fragility.py` shows one way).
+
 **Counting people instead of intersections (`node_weights`).** With weights set, the disconnected share
 is a share of the people in range, distance inflation is averaged over people, and a compass sector
 counts as covered only if someone in it can still be reached. Target nodes are sampled in proportion to

@@ -3,6 +3,7 @@
 #include "gravel/analysis/location_fragility.h"
 #include "gravel/analysis/tiled_fragility.h"
 #include "gravel/ch/contraction.h"
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -92,6 +93,65 @@ TEST_CASE("Location fragility - grid has low isolation risk", "[location_fragili
     REQUIRE(result.isolation_risk >= 0.0);
     REQUIRE(result.isolation_risk <= 1.0);
     REQUIRE(!result.curve.empty());
+}
+
+TEST_CASE("Location fragility - a fragment beside a merged-away center does not score 0",
+          "[location_fragility]") {
+    // A grid with one bent road through its middle. The bend is the nearest node to the center and
+    // is contracted away; a two-node fragment that joins nothing lies closer than either of its ends.
+    auto build = [](bool with_fragment, bool one_way) {
+        constexpr NodeID side = 25;
+        constexpr NodeID grid_nodes = side * side;
+        const auto grid = make_coord_grid(side, side);
+        std::vector<Coord> coords;
+        std::vector<Edge> edges;
+        for (NodeID u = 0; u < grid_nodes; ++u) {
+            coords.push_back(*grid.node_coordinate(u));
+            for (NodeID v : grid.outgoing_targets(u)) edges.push_back({u, v, 1.0});
+        }
+        const NodeID a = 12 * side + 12, b = a + 1, bend = grid_nodes;
+        coords.push_back({35.125, -82.875});
+        edges.push_back({a, bend, 1.0});
+        edges.push_back({bend, b, 1.0});
+        if (!one_way) {
+            edges.push_back({bend, a, 1.0});
+            edges.push_back({b, bend, 1.0});
+        }
+        if (with_fragment) {
+            coords.push_back({35.1252, -82.875});
+            coords.push_back({35.1254, -82.875});
+            edges.push_back({bend + 1, bend + 2, 1.0});
+            edges.push_back({bend + 2, bend + 1, 1.0});
+        }
+        std::stable_sort(edges.begin(), edges.end(),
+                         [](const Edge& x, const Edge& y) { return x.source < y.source; });
+        std::vector<uint32_t> offsets(coords.size() + 1, 0);
+        std::vector<NodeID> targets;
+        std::vector<Weight> weights;
+        for (const auto& e : edges) {
+            offsets[e.source + 1]++;
+            targets.push_back(e.target);
+            weights.push_back(e.weight);
+        }
+        for (size_t i = 1; i < offsets.size(); ++i) offsets[i] += offsets[i - 1];
+        return ArrayGraph(std::move(offsets), std::move(targets), std::move(weights),
+                          std::move(coords));
+    };
+
+    LocationFragilityConfig config;
+    config.center = {35.125, -82.875};
+    config.radius_meters = 30000;
+    config.removal_fraction = 0.3;
+    for (const bool one_way : {false, true}) {
+        const auto clean = build(false, one_way);
+        const auto beside = build(true, one_way);
+        const auto expected = location_fragility(clean, build_ch(clean), config);
+        const auto actual = location_fragility(beside, build_ch(beside), config);
+        REQUIRE(expected.isolation_risk > 0.001);
+        REQUIRE(actual.reachable_nodes == expected.reachable_nodes);
+        REQUIRE_THAT(actual.isolation_risk, WithinAbs(expected.isolation_risk, 1e-12));
+        REQUIRE_THAT(actual.auc_normalized, WithinAbs(expected.auc_normalized, 1e-12));
+    }
 }
 
 TEST_CASE("Location fragility - chain has high isolation risk", "[location_fragility]") {
