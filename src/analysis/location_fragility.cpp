@@ -500,9 +500,15 @@ LocationFragilityResult location_fragility(
         std::unordered_set<uint64_t> blocked;
         std::vector<SPEdge> remaining = sp_edges;
 
+        // Like the other strategies, the curve runs from maximum removal back to the intact network.
+        const auto record = [&](uint32_t k, double risk) {
+            auto& level = result.curve[k_edges - k];
+            level.k = k;
+            level.mean_isolation_risk = risk;
+            level.run_values = {risk};
+        };
         result.curve.resize(k_edges + 1);
-        result.curve[0].k = 0;
-        result.curve[0].mean_isolation_risk = 0.0;
+        record(0, compute_isolation(dist_full_shared[0], dist_full_shared[0], targets).isolation_risk);
 
         for (uint32_t k = 1; k <= k_edges; ++k) {
             double best_risk = -1.0;
@@ -532,9 +538,7 @@ LocationFragilityResult location_fragility(
                 remaining[best_idx].local_u, remaining[best_idx].local_v));
             result.removal_sequence.push_back({remaining[best_idx].orig_u, remaining[best_idx].orig_v});
 
-            result.curve[k].k = k;
-            result.curve[k].mean_isolation_risk = best_risk;
-            result.curve[k].run_values = {best_risk};
+            record(k, best_risk);
 
             remaining.erase(remaining.begin() + best_idx);
         }

@@ -62,7 +62,7 @@ def test_location(town, strategy):
     g, ch, _ = town
     res = gravel.location_fragility(g, ch, _location_config(strategy))
     df = res.to_frame()
-    assert df["k"].tolist() == list(range(res.sp_edges_removed + 1))  # whichever way curve runs
+    assert df["k"].tolist() == list(range(res.sp_edges_removed + 1))
     by_k = {level.k: level for level in res.curve}
     assert df["mean_isolation_risk"].tolist() == [by_k[k].mean_isolation_risk for k in df["k"]]
     removed = df[["removed_source", "removed_target"]]
