@@ -65,6 +65,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     whether you set it.
 
 ### Fixed
+- **`location_fragility` could score a healthy place exactly 0.** When the point nearest `center` was a bend
+  removed by simplification, the closest surviving point took its place even if it sat on a fragment
+  connected to nothing. The substitute is now on the same connected roads. Results change only where that
+  happened: 10 of 3,221 counties in a national run, including Onslow, NC (0 to 0.51). Recompute any result
+  with `isolation_risk` of 0 and many `reachable_nodes`.
+- **`scripts/national_fragility.py` could measure a county from a driveway.** The road point nearest the
+  county's centroid may join nothing, which scored 0 or 0.7 whatever the county's roads were like: about 40
+  counties, including Riverside and San Bernardino, CA. The script now starts from the county's main road
+  network, and a new `center_moved_meters` column says how far the center moved (0 for most). The script now
+  needs SciPy.
 - **County route fragility was always 1.0.** `county_fragility_index` never closed a road, so unless
   `blocked_edges` was set every sampled ratio and `fragility_p*` was 1.0, and that part of
   `composite_index` was a constant 0.5. It now closes each road on a sampled route in turn and reports the
