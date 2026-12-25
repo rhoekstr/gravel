@@ -74,8 +74,8 @@ def main():
     # 2. Stochastic fragility — distribution under random failures
     # ------------------------------------------------------------------
     # Floodplain-driven failures: build a coordinate-bearing network and flood a
-    # lat-band corridor through it. hazard_edge_probabilities marks edges whose BOTH
-    # endpoints fall in the flood polygon; everything else keeps a low background rate.
+    # lat-band corridor through it. hazard_edge_probabilities marks every edge that
+    # touches the flood polygon; everything else keeps a low background rate.
     fg = _coord_grid(20)
     fch = gravel.build_ch(fg)
     fidx = gravel.ShortcutIndex(fch)

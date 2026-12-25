@@ -67,7 +67,7 @@ def test_location(town, strategy):
     assert df["mean_isolation_risk"].tolist() == [by_k[k].mean_isolation_risk for k in df["k"]]
     removed = df[["removed_source", "removed_target"]]
     if strategy == gravel.SelectionStrategy.MONTE_CARLO:
-        assert (df["runs"] == 20).all()
+        assert (df["runs"] == 60).all()
         assert df["p90"].tolist() == [by_k[k].p90 for k in df["k"]]
         assert removed.isna().all().all()
     else:

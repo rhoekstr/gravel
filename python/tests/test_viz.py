@@ -96,6 +96,7 @@ def test_stochastic_emits_edge_failure_frequency():
     cfg.monte_carlo_runs = 25
     cfg.od_sample_count = 4
     cfg.seed = 3
+    cfg.pair_directions = False  # so each direction keeps its own probability
     res = gravel.stochastic_fragility(g, ch, idx, probs, cfg)
 
     f = viz.edge_failure_frequency(res)

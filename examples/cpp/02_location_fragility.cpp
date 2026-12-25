@@ -39,7 +39,6 @@ int main(int argc, char* argv[]) {
     cfg.removal_fraction = 0.10f;
     cfg.sample_count = 200;
     cfg.strategy = SelectionStrategy::MONTE_CARLO;
-    cfg.monte_carlo_runs = 20;
     cfg.seed = 42;
 
     std::cout << "Computing location fragility...\n";

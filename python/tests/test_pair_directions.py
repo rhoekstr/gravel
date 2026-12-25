@@ -24,7 +24,7 @@ def _failures(setup, probs, seed, pair):
 
 
 def test_two_way_road_closes_completely():
-    assert gravel.StochasticFragilityConfig().pair_directions is False
+    assert gravel.StochasticFragilityConfig().pair_directions is True
     # Two-way 0-1 and 1-2, then one-way 2->0.
     setup = _setup([(0, 1, 1.0), (1, 0, 1.0), (1, 2, 1.0), (2, 1, 1.0), (2, 0, 5.0)], 3)
     src, tgt, _ = (np.asarray(a) for a in setup[0].to_coo())

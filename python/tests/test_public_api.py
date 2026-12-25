@@ -215,7 +215,7 @@ def test_custom_hazard_polygons_are_public(town):
     zone = _box(34.99, -83.01, 35.005, -82.985)  # nodes 0 and 1
     probs = gravel.hazard_edge_probabilities(g, [(zone, 0.7)], baseline=0.01)
     src, tgt, _ = g.to_coo()
-    inside = np.isin(src, [0, 1]) & np.isin(tgt, [0, 1])
+    inside = np.isin(src, [0, 1]) | np.isin(tgt, [0, 1])  # any edge touching the zone
     np.testing.assert_allclose(probs, np.where(inside, 0.7, 0.01))
 
 

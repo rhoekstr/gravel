@@ -21,7 +21,7 @@ TEST_CASE("hazard_edge_probabilities: both endpoints inside, max wins, baseline"
     // Polygon covering the lat=0 side (nodes 0 and 1 only).
     Polygon zone;
     zone.vertices = {{-0.1, -0.1}, {-0.1, 1.1}, {0.1, 1.1}, {0.1, -0.1}};
-    auto probs = hazard_edge_probabilities(g, {{zone, 0.8}}, 0.05);
+    auto probs = hazard_edge_probabilities(g, {{zone, 0.8}}, 0.05, HazardRule::BOTH_ENDPOINTS);
 
     REQUIRE(probs.size() == 4);
     auto tg = g.raw_targets();

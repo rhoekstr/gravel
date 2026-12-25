@@ -69,7 +69,6 @@ ch = gravel.build_ch(graph)
 cfg = gravel.LocationFragilityConfig()
 cfg.center = gravel.Coord(35.43, -83.45)  # Bryson City, NC
 cfg.radius_meters = 30000  # 30km
-cfg.monte_carlo_runs = 20
 
 result = gravel.location_fragility(graph, ch, cfg)
 print(f"Isolation risk: {result.isolation_risk:.3f}")
@@ -136,7 +135,6 @@ auto ch = gravel::build_ch(*graph);
 gravel::LocationFragilityConfig cfg;
 cfg.center = {35.43, -83.45};
 cfg.radius_meters = 30000;
-cfg.monte_carlo_runs = 20;
 
 auto result = gravel::location_fragility(*graph, ch, cfg);
 std::cout << "Isolation risk: " << result.isolation_risk << "\n";

@@ -911,7 +911,7 @@ Defined in `gravel/analysis/location_fragility.h`. Measures isolation risk for a
 | `removal_fraction` | `float` | `0.10` | Fraction of shortest-path edges to remove (10%). |
 | `sample_count` | `uint32_t` | `200` | Target nodes sampled for scoring. |
 | `strategy` | `SelectionStrategy` | `MONTE_CARLO` | Edge selection strategy (see below). |
-| `monte_carlo_runs` | `uint32_t` | `20` | MC trials (MONTE_CARLO only). |
+| `monte_carlo_runs` | `uint32_t` | `60` | MC trials (MONTE_CARLO only). |
 | `betweenness_samples` | `uint32_t` | `100` | Betweenness sample sources (GREEDY_BETWEENNESS only). |
 | `seed` | `uint64_t` | `42` | Random seed. |
 | `isolation_weights` | `IsolationWeights` | 0.5 / 0.3 / 0.2 | Balance of the three parts of the risk score (see Composite Score Formula). |
@@ -1626,7 +1626,7 @@ gravel location-fragility --graph <.gravel.meta> --ch <.gravel.ch>
     [--radius-miles <n>]   Search radius in miles (default: 50)
     [--removal-frac <f>]   Fraction of shortest-path edges to remove (default: 0.10)
     [--strategy <s>]       monte-carlo (default) | greedy-betweenness | greedy-fragility
-    [--mc-runs <n>]        Monte Carlo trials (default: 20)
+    [--mc-runs <n>]        Monte Carlo trials (default: 60)
     [--seed <n>]           Random seed (default: 42)
 ```
 
@@ -2027,26 +2027,30 @@ Defined in `gravel/analysis/scenario_fragility.h`.
 | `baseline` | `CountyFragilityConfig` | (required) | Baseline county fragility configuration (polygon, samples, weights). |
 | `blocked_edges` | `vector<pair<NodeID, NodeID>>` | empty | Edges to treat as blocked in the scenario. Each pair is (u, v) in original graph node IDs. |
 | `hazard_footprint` | `Polygon` | empty | Alternative: provide a hazard polygon and auto-detect blocked edges. If non-empty AND `blocked_edges` is empty, `edges_in_polygon()` is called automatically. |
-| `hazard_rule` | `HazardRule` | `BOTH_ENDPOINTS` | Which edges `hazard_footprint` blocks (below). |
+| `hazard_rule` | `HazardRule` | `INTERSECTS` | Which edges `hazard_footprint` blocks (below). |
 | `edge_geometry` | `EdgeGeometry` | empty | Optional road shapes for `HazardRule::INTERSECTS`, CSR-aligned to the graph. Empty = straight segments. |
 
 #### HazardRule
 
 | Value | An edge is in the zone when… |
 |-------|------------------------------|
-| `BOTH_ENDPOINTS` (default) | both endpoints lie inside it. Misses roads that cross the zone without ending in it. |
-| `INTERSECTS` | any part of the edge touches it, whether or not a node lies inside. Uses the stored `EdgeGeometry` polyline when one is passed, else the straight line between the endpoints. |
+| `BOTH_ENDPOINTS` | both endpoints lie inside it. Misses roads that cross the zone without ending in it. |
+| `INTERSECTS` (default) | any part of the edge touches it, whether or not a node lies inside. Uses the stored `EdgeGeometry` polyline when one is passed, else the straight line between the endpoints. |
 
-The default under-counts narrow zones badly. On Swain County, NC with random 3 km strips it catches
-about 48% of the crossed edges when the strip is 20 m wide and 89% at 150 m. Use `INTERSECTS` for river
-floodplains, landslide paths and similar corridors.
+`BOTH_ENDPOINTS` under-counts narrow zones badly. On Swain County, NC with random 3 km strips it catches
+about 48% of the crossed edges when the strip is 20 m wide and 89% at 150 m.
+
+On a simplified graph, pass its `edge_geometry`. One edge there can stand for miles of bent road, and
+without the shape the test uses a straight line between its ends.
 
 **Bridges.** `INTERSECTS` works in plan view, so a bridge that spans a flood zone is flagged even though
-its deck may stay dry. Decide how to treat them. With OSM data, the `bridge` tag finds them:
+its deck may stay dry. **This can dominate the result.** In central Asheville, with 90% closure in the 100-year
+floodplain, flooding severs 83% of trips if every bridge over the zone counts as flooded and 45% if bridges stay
+dry. Decide how to treat them. With OSM data, the `bridge` tag finds them (on the full graph; simplifying drops tags):
 
 ```python
 g, md = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
-probs = gravel.datasets.nfhl.edge_probabilities(g, flood, rule=gravel.HazardRule.INTERSECTS)
+probs = gravel.datasets.nfhl.edge_probabilities(g, flood)
 on_bridge = np.array([tag not in ("", "no") for tag in md.get("bridge")])
 probs[on_bridge] *= 0.1   # your judgement, not a published rate
 ```
@@ -2078,7 +2082,7 @@ Computes county fragility on the original network (baseline), then removes the b
 std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
     const ArrayGraph& graph,
     const Polygon& polygon,
-    HazardRule rule = HazardRule::BOTH_ENDPOINTS,
+    HazardRule rule = HazardRule::INTERSECTS,
     const EdgeGeometry* geometry = nullptr);
 ```
 
@@ -3769,19 +3773,19 @@ often that happens, the percentiles and `exceedance` count those runs, and `mean
 the runs with a surviving pair (`mean` is infinite if there are none). Pairs cut within a run do not
 contribute to its inflation, so read `mean` alongside `mean_disconnected_fraction`.
 
-**Failing both directions of a road together** — `config.pair_directions` (default `false`). By default
-every directed edge fails on its own, so at p = 0.3 a two-way road closes completely in only 9% of runs
-and loses exactly one direction in 42%. With the flag on:
+**Failing both directions of a road together** — `config.pair_directions` (default `true`):
 
 - Each edge is paired with at most one reverse twin, and the pair fails as a unit in 30% of runs. If the
   twins' probabilities differ, the road uses the **larger**.
 - Pairing is edge by edge: equal weight and probability first, then equal weight, then whatever is left
   in weight order. Two parallel roads between the same nodes remain two roads that fail independently,
-  and a failed one closes only itself. (With the flag off, a failed edge closes every parallel edge in
-  its direction.)
-- An edge without a reverse twin is a one-way road and fails exactly as it does with the flag off, run
-  for run. Two separate one-way roads running opposite ways between the same two nodes look like one
+  and a failed one closes only itself.
+- An edge without a reverse twin is a one-way road and fails on its own. Two separate one-way roads running opposite ways between the same two nodes look like one
   two-way road and are paired.
+
+With the flag off, every directed edge fails on its own: at p = 0.3 a two-way road closes completely in only
+9% of runs and loses exactly one direction in 42%, and a failed edge closes every parallel edge in its
+direction. That suits networks whose two directions are separate things, such as flights.
 
 Uses `BlockedCHQuery` (no CH rebuild); parallel over runs; seeded + ordered reduction
 (thread-count invariant). The per-edge probability array is the hazard hook: derive it however you
@@ -3824,8 +3828,8 @@ reuses the shipped `edges_in_polygon`. Two layers:
 
 | Function | Input | Notes |
 |----------|-------|-------|
-| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.BOTH_ENDPOINTS, geometry=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
-| `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None, rule=HazardRule.BOTH_ENDPOINTS, geometry=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
+| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.INTERSECTS, geometry=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
+| `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None, rule=HazardRule.INTERSECTS, geometry=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
 | `nfhl.fetch(bbox, *, endpoint=ENDPOINT, layer=28, timeout=60, page_size=100)` | `(min_lon, min_lat, max_lon, max_lat)` | Fetches real FEMA NFHL flood polygons (paginated ArcGIS query, stdlib HTTP) → `(GeoDataFrame, Provenance)`, the frame carrying `FLD_ZONE` (EPSG:4326). Needs `[datasets]`. |
 
 **Configuring the endpoint.** `nfhl.ENDPOINT` defaults to FEMA's public service
@@ -3843,11 +3847,8 @@ Carlo run, so what a "run" means is your choice:
 - `nfhl.ANNUAL_PROBABILITY` — the zone's annual exceedance (SFHA = 0.01, 0.2%-zone = 0.002); a run is
   one "year." **Grounded** in the zone definitions.
 
-**Caveats:** the default both-endpoints rule excludes roads that straddle or cross a zone — pass
-`rule=gravel.HazardRule.INTERSECTS` to catch them, and decide how to treat bridges, which it flags too
-(§17.6); interior rings/holes are ignored under either rule (slightly over-inclusive); the two directed
-edges of a road share a probability but fail independently unless you set
-`StochasticFragilityConfig.pair_directions` (§33.3); cost is O(#rings × #edges) — dissolve the layer by
+**Caveats:** bridges over a zone are flagged too, so decide how to treat them (§17.6); interior rings/holes
+are ignored (slightly over-inclusive); cost is O(#rings × #edges) — dissolve the layer by
 zone for national-scale runs.
 
 ```python
@@ -4171,11 +4172,10 @@ ShakeMap. Each module also exposes a `*_color(...)` helper (`nfhl.zone_color`, `
 `usdm.dm_color`, `nri` `RISK_COLORS`) giving an illustrative RGBA severity ramp for drawing the risk
 layer.
 
-**`edge_probabilities(graph, footprint, *, baseline=0.0, default_probability=None, rule=HazardRule.BOTH_ENDPOINTS, geometry=None, …) → np.ndarray`.**
+**`edge_probabilities(graph, footprint, *, baseline=0.0, default_probability=None, rule=HazardRule.INTERSECTS, geometry=None, …) → np.ndarray`.**
 Maps each footprint polygon's severity code to a probability (via the module's default table, or a
 caller-supplied one), then marks the graph edges inside it — an edge takes a zone's probability when
-`rule` places it inside (by default, when **both** endpoints are; `HazardRule.INTERSECTS` also catches
-roads that cross it — §17.6), overlaps take the **max**, edges outside every zone get `baseline`. Returns a `float64[edge_count]` array in CSR edge order. Delegates to the
+`rule` places it inside (by default, when any part of it touches the polygon — §17.6), overlaps take the **max**, edges outside every zone get `baseline`. Returns a `float64[edge_count]` array in CSR edge order. Delegates to the
 shared `gravel.datasets._hazard.edge_probabilities_from_frame` core (which reuses the C++
 `hazard_edge_probabilities` PIP kernel, §33.5). Each fetcher's per-code field/table keyword mirrors its
 source: `nfhl` (`zone_field="FLD_ZONE"`, `zone_probabilities=`), `shakemap` (`mmi_field="mmi"`,

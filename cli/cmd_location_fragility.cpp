@@ -19,7 +19,7 @@ int cmd_location_fragility(int argc, char* argv[]) {
                   << "  --radius-miles    Search radius in miles (default: 50)\n"
                   << "  --removal-frac    Fraction of SP edges to remove (default: 0.10)\n"
                   << "  --strategy        monte-carlo|greedy-betweenness|greedy-fragility\n"
-                  << "  --mc-runs         Monte Carlo trials (default: 20)\n"
+                  << "  --mc-runs         Monte Carlo trials (default: 60)\n"
                   << "  --seed            Random seed (default: 42)\n\n"
                   << "Output: JSON with isolation_risk, degradation curve, directional coverage.\n";
         return args.wants_help() ? 0 : 1;

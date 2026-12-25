@@ -116,7 +116,7 @@ def test_provenance_stamp_shape():
 # --- hazard core: edge_probabilities via polygons ---------------------------
 
 
-def test_core_marks_only_both_endpoints_inside():
+def test_core_marks_edges_that_touch_the_zone():
     g = _square_graph()
     idx = _edge_lookup(g)
     zone = gravel.Polygon()
@@ -125,7 +125,12 @@ def test_core_marks_only_both_endpoints_inside():
     probs = _hazard.hazard_edge_probabilities(g, [(zone, 0.7)], baseline=0.01)
     assert probs.shape == (g.edge_count,) and probs.dtype == np.float64
     assert probs[idx[(0, 1)]] == 0.7 and probs[idx[(1, 0)]] == 0.7
-    assert probs[idx[(0, 2)]] == 0.01  # straddles the boundary -> baseline
+    assert probs[idx[(0, 2)]] == 0.7  # straddles the boundary
+    assert probs[idx[(2, 3)]] == 0.01  # outside -> baseline
+    inside = _hazard.hazard_edge_probabilities(
+        g, [(zone, 0.7)], baseline=0.01, rule=gravel.HazardRule.BOTH_ENDPOINTS
+    )
+    assert inside[idx[(0, 1)]] == 0.7 and inside[idx[(0, 2)]] == 0.01
 
 
 def test_core_overlapping_zones_take_max():

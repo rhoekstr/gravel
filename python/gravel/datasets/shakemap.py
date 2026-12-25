@@ -369,7 +369,7 @@ def edge_probabilities(
     mmi_probabilities: dict[int, float] | None = None,
     baseline: float = 0.0,
     default_probability: float | None = None,
-    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    rule: HazardRule = HazardRule.INTERSECTS,
     geometry=None,
 ):
     """Per-edge closure probability from a ShakeMap MMI ``GeoDataFrame``.
@@ -384,10 +384,10 @@ def edge_probabilities(
     Polygons whose MMI band is absent from the table take ``default_probability``
     (``None`` skips them).
 
-    By default an edge counts only when both endpoints are inside a polygon.
-    ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
-    their real shape if ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is
-    given; it is a plan-view test, so bridges over a zone are flagged too.
+    An edge counts when any part of it touches a polygon, along its real shape if
+    ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is given. This is a
+    plan-view test, so bridges over a zone are flagged too.
+    ``rule=gravel.HazardRule.BOTH_ENDPOINTS`` counts only edges with both ends inside.
     """
     table = mmi_probabilities if mmi_probabilities is not None else MMI_CLOSURE
     # _hazard maps by string code; band the float MMI into a "1".."10" key so the
