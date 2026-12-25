@@ -43,6 +43,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
   disconnected.
 
+### Changed
+- **County betweenness is sampled by default.** `CountyFragilityConfig.betweenness_samples` is now 100
+  instead of 0 (exact); so is the CLI's `--betweenness-samples`. On a 21,514-node part of Asheville
+  `county_fragility_index` drops from 5.3 s to 0.3 s on ten threads.
+  - *Same:* `composite_index` and every other field, which do not use betweenness.
+  - *Different:* `CountyFragilityResult.betweenness` on areas with more than 100 nodes. The scores are
+    now estimates: good at naming the busiest roads (78–91% of the exact top 1% in two test areas), rough
+    for ranking all of them (rank correlation about 0.7). Set `betweenness_samples = 0` if you use them.
+  - *Protected:* `progressive_fragility` with `GREEDY_BETWEENNESS` reads the same field to choose which
+    roads to remove. It stays exact unless you assign a value, so its results do not change. If you pass
+    it `precomputed_betweenness` from a county run (C++), make that run with `betweenness_samples = 0`.
+  - *C++ type:* the field is now a `SampleCount`, which reads and assigns like a `uint32_t` and remembers
+    whether you set it.
+
 ### Fixed
 - `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
   the filter may be any Python function of the edge index.

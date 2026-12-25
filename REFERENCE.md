@@ -780,7 +780,7 @@ All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `boundary` | `Polygon` | (required) | Geographic polygon defining the county/region. |
-| `betweenness_samples` | `uint32_t` | `0` | Betweenness source samples. 0 = exact. |
+| `betweenness_samples` | `SampleCount` (reads and assigns as `uint32_t`) | `100` | Source nodes sampled for `betweenness`; 0 = exact, which was the default before 3.2 and dominates the running time on large areas. `composite_index` does not use betweenness, so it is the same either way. Exception: `progressive_fragility` with `GREEDY_BETWEENNESS` ranks roads by this setting, and stays exact unless you assign a value. |
 | `od_sample_count` | `uint32_t` | `100` | O-D pairs for route fragility sampling. |
 | `seed` | `uint64_t` | `42` | Random seed. |
 | `weights` | `CountyFragilityWeights` | (see above) | Composite scoring weights. |
@@ -1544,7 +1544,7 @@ Full county-level fragility analysis.
 gravel county-fragility --graph <.gravel.meta> --ch <.gravel.ch>
                         --polygon <geojson>
     [--samples <n>]              O-D sample count (default: 100)
-    [--betweenness-samples <n>]  Betweenness sources, 0=exact (default: 0)
+    [--betweenness-samples <n>]  Betweenness sources, 0=exact (default: 100)
     [--seed <n>]                 Random seed (default: 42)
 ```
 
@@ -2489,7 +2489,7 @@ For K_max <= 5, `FULL_RECOMPUTE` is preferred for methodological defensibility.
 
 Removes edges in descending order of edge betweenness centrality (computed once at baseline, held fixed). Models failure concentrated on high-traffic corridors -- the edges most likely to experience wear, congestion-related closures, or prioritized repair delays.
 
-**Research application:** Answers "what happens when the most-used roads fail first?" Static ordering makes results interpretable and reproducible: the same edges are always removed in the same order, enabling cross-subgraph comparison. If a `BetweennessResult` is already available from a prior `county_fragility_index` call, pass it via `precomputed_betweenness` to skip recomputation.
+**Research application:** Answers "what happens when the most-used roads fail first?" Static ordering makes results interpretable and reproducible: the same edges are always removed in the same order, enabling cross-subgraph comparison. If a `BetweennessResult` is already available from a prior `county_fragility_index` call, pass it via `precomputed_betweenness` to skip recomputation; make that call with `betweenness_samples = 0`, since the county default is a sample. The ranking itself is exact unless you assign `base_config.betweenness_samples`.
 
 #### MONTE_CARLO -- Stochastic Random Failure (Recommended)
 

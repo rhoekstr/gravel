@@ -32,7 +32,10 @@ ProgressiveFragilityResult run_greedy_betweenness(
         betweenness = *config.precomputed_betweenness;
     } else {
         BetweennessConfig bc;
-        bc.sample_sources = config.base_config.betweenness_samples;
+        // The ranking decides which roads are removed, so the county default (a sample) must not
+        // apply here: exact unless the caller chose a value.
+        const auto& samples = config.base_config.betweenness_samples;
+        bc.sample_sources = samples.is_set() ? static_cast<uint32_t>(samples) : 0;
         bc.seed = config.base_config.seed;
         betweenness = edge_betweenness(*subgraph.graph, bc);
     }

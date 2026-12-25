@@ -669,7 +669,14 @@ PYBIND11_MODULE(_gravel, m) {
     py::class_<CountyFragilityConfig>(m, "CountyFragilityConfig")
         .def(py::init<>())
         .def_readwrite("boundary", &CountyFragilityConfig::boundary)
-        .def_readwrite("betweenness_samples", &CountyFragilityConfig::betweenness_samples)
+        .def_property("betweenness_samples",
+                      [](const CountyFragilityConfig& c) {
+                          return static_cast<uint32_t>(c.betweenness_samples);
+                      },
+                      [](CountyFragilityConfig& c, uint32_t n) { c.betweenness_samples = n; },
+                      "Source nodes sampled for the betweenness scores (default 100; 0 = exact). The "
+                      "composite does not use them. progressive_fragility with GREEDY_BETWEENNESS "
+                      "ranks roads by exact betweenness unless you assign a value here.")
         .def_readwrite("od_sample_count", &CountyFragilityConfig::od_sample_count)
         .def_readwrite("seed", &CountyFragilityConfig::seed)
         .def_readwrite("weights", &CountyFragilityConfig::weights)
