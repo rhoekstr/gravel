@@ -18,20 +18,21 @@ print(f"{graph.node_count:,} nodes, {graph.edge_count:,} edges")
 ### From a CSV edge list
 
 ```python
-# CSV format: source_id,target_id,weight[,secondary_weight]
-from gravel import CSVGraphLoader
-graph = CSVGraphLoader.load("edges.csv")
+# CSV with a header row: source,target,weight
+graph = gravel.Graph.from_csv("edges.csv")
 ```
 
 ### Programmatically
 
 ```python
-import numpy as np
-import gravel
+# A 10x10 grid
+grid = gravel.make_grid_graph(10, 10)
 
-# Build a 10x10 grid graph
-graph = gravel.make_grid_graph(10, 10)
+# Or your own edges: (source, target, weight)
+triangle = gravel.Graph.from_edges(3, [(0, 1, 5.0), (1, 2, 3.0), (2, 0, 4.0)])
 ```
+
+The rest of this page uses the Swain County graph.
 
 ## 2. Build a contraction hierarchy
 
@@ -41,9 +42,13 @@ One-time cost that makes subsequent queries orders of magnitude faster:
 ch = gravel.build_ch(graph)
 q = gravel.CHQuery(ch)
 
-# Single-pair shortest path
-result = q.route(source=0, target=99)
-print(f"Distance: {result.distance}s, Path length: {len(result.path)} nodes")
+# Find the nearest road to two places, then route between them
+snapper = gravel.Snapper(graph)
+bryson_city = snapper.snap(gravel.Coord(35.431, -83.447)).edge_source
+cherokee = snapper.snap(gravel.Coord(35.474, -83.315)).edge_source
+
+result = q.route(bryson_city, cherokee)
+print(f"{result.distance / 60:.0f} minutes, {len(result.path)} nodes")
 ```
 
 ## 3. Compute isolation fragility
@@ -124,8 +129,7 @@ Build a full degradation curve:
 cfg = gravel.ProgressiveFragilityConfig()
 cfg.base_config.boundary = county_boundary
 cfg.k_max = 50  # remove up to 50 edges
-cfg.strategy = gravel.SelectionStrategy.GREEDY_BETWEENNESS
-cfg.monte_carlo_runs = 1  # greedy is deterministic
+cfg.selection_strategy = gravel.SelectionStrategy.GREEDY_BETWEENNESS
 
 result = gravel.progressive_fragility(graph, ch, idx, cfg)
 
@@ -135,7 +139,7 @@ for level in result.curve[::5]:  # every 5th level
 
 ## Next Steps
 
-- **[Concepts](concepts.md)** — deeper dive into the algorithms
-- **[Pipeline](pipeline.md)** — running the national US county analysis
-- **[API Reference](api/python.md)** — complete function reference
-- **[Examples](examples/location_fragility.md)** — runnable notebooks
+- **[Python API](api/python.md)**: every function and type
+- **[Technical reference](reference.md)**: algorithms, formulas and the C++ API
+- **[Example programs](https://github.com/rhoekstr/gravel/tree/main/examples)**: maps, flood dashboards, power grids
+- **[National county scores](https://github.com/rhoekstr/gravel/tree/main/data/sample-results)**: results for all 3,221 US counties, and how to reproduce them

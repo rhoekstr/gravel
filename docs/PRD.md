@@ -1,6 +1,6 @@
 # Gravel — Product Requirements Document
 
-**PRD revision 3.0 — reflects Gravel 3.0.0: the `gravel.flow` traffic-assignment layer ships public but experimental (real θ under-identified at corridor scale; see [`FLOW_LAYER.md`](FLOW_LAYER.md)); the 2.6 deprecation shims are removed (breaking). Cascade stays experimental (Phase 5). | Last updated: 2026-07-13**
+**PRD revision 3.2 — reflects Gravel 3.2.0 (hazard intersection, paired road directions, population weighting, corrected county scores). The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and Phase 5). | Last updated: 2026-12-25**
 
 ## Executive Summary
 
@@ -10,7 +10,7 @@ replacement-path fragility analysis to produce composite isolation scores for ge
 supporting disaster-preparedness research, infrastructure planning, and transportation-equity
 analysis.
 
-Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **2.7.0**, Apache-2.0.
+Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **3.2.0**, Apache-2.0.
 (conda-forge is not a current channel; the feedstock is out of date — install via pip.) It is
 deliberately **dual-purpose**:
 
@@ -62,7 +62,7 @@ counties, states, and regions.
 5. **Directional analysis** — reveal asymmetric vulnerability (e.g., a coastal town's evacuation
    routes north are fine but east is fragile)
 
-## What Gravel Computes Today (current capability, 2.7.0)
+## What Gravel Computes Today (current capability, 3.2.0)
 
 Gravel's **core fragility is topological**: it removes edges and recomputes shortest-paths /
 isolation, with no traffic-assignment flow, congestion, or user-equilibrium model — edge `Weight` is
@@ -114,6 +114,18 @@ core. This is a deliberate, defensible position (see DD-6 and the Roadmap), not 
 - Five infrastructure networks as first-class fragility substrates, each `load(...) → (Graph, capacity)`:
   GridSFM & OPFData (power), CAIDA ITDK (internet), OpenFlights (air), GTFS (transit; incl. NYC/DC/Chicago presets)
 - BTS T-100 airline capacity overlay (`t100`, key-join); catalog spans 12 datasets
+
+**Whole-graph edge fragility** (2.8.0)
+- `edge_fragility` and `bridge_edge_info` — detour ratio for every edge, and how many nodes each bridge strands
+
+**Traffic assignment** (3.0.0; `gravel.flow`, experimental, outside DD-6)
+- User equilibrium on top of the core, and the region-wide delay a closure causes (`flow_fragility`)
+
+**Realism and robustness** (3.2.0; all opt-in, defaults unchanged)
+- `HazardRule.INTERSECTS` — count roads that cross a hazard zone, not only those with both ends inside it
+- `pair_directions` — close both directions of a road together in stochastic runs
+- `node_weights` and `isolation_weights` — score by people, and choose the balance of the isolation score
+- `to_frame()` on results, and the ensemble, sensitivity, tiled and confidence analyses in Python
 
 ### Current limitations
 
@@ -251,19 +263,21 @@ County boundaries ──▶ RegionAssignment ──┬──▶ border_edges
 Representative figures; see `README.md` for the full benchmark table (including 593K-node graphs).
 
 ### Quality
-- **200+ unit tests** via Catch2 (C++) — every public function covered; pytest for Python bindings
+- **300+ unit tests** via Catch2 (C++), plus pytest for the Python package
 - **Real-world validation** — Swain County OSM data as regression test
 - **Cross-checked** — CH results verified against Dijkstra
 - **No memory leaks** — verified with ASan builds
 
 ### Portability
-- Linux (x86_64, aarch64), macOS (x86_64, arm64), Windows (x86_64, since 2.2.1)
-- OSM ships in every published wheel across 20 platforms (since 2.2.2)
+- Wheels for Linux (x86_64, aarch64), macOS (arm64) and Windows (x86_64), Python 3.10 to 3.13; Intel Macs build from
+  the source package
+- OSM ships in every published wheel (since 2.2.2)
 - C++20 compiler required; Python 3.10+ for bindings; CMake 3.24+
 
 ### Documentation
 - Every public function has a Doxygen-style comment
-- `REFERENCE.md` — complete API reference (1-for-1 with headers)
+- `REFERENCE.md` — API reference, C++ and Python; the [docs site](https://rhoekstr.github.io/gravel/) adds generated
+  Python API pages
 - `CLAUDE.md` — repository working reference (DAG, module map, build/test, conventions)
 - PRD (this document) — architecture, requirements, direction
 - `CHANGELOG.md` — every user-visible change (Keep-a-Changelog, SemVer)
@@ -313,7 +327,7 @@ inputs** — never as a new simulated paradigm baked into the core. See Roadmap 
 
 ## Version History
 
-The authoritative, per-release changelog lives in [`CHANGELOG.md`](../CHANGELOG.md) (Keep-a-Changelog,
+The authoritative, per-release changelog lives in [`CHANGELOG.md`](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md) (Keep-a-Changelog,
 SemVer) — this PRD does not duplicate it. The arc in brief:
 
 **2.0** topological fragility core → **2.1** sub-library DAG + Dijkstra/IncrementalSSSP rewrite (~400×)
@@ -321,7 +335,9 @@ SemVer) — this PRD does not duplicate it. The arc in brief:
 **2.4** research depth (capacity → stochastic → cascade seed) → **2.5** visualization → **2.6** dataset
 onboarding & catalog + hazard fetchers → **2.7** alternative network substrates + capacity overlays →
 **2.8** whole-graph edge fragility → **2.9** cascade validation against solved power flow (verdict:
-stays experimental — see Roadmap Phase 5).
+stays experimental — see Roadmap Phase 5) → **2.10** cascade reduced to its topological core → **3.0** traffic-assignment
+layer (experimental), 2.6 shims removed → **3.1** opt-in parallel-edge condensing → **3.2** hazard intersection, paired
+directions, population weighting, corrected county scores.
 
 ## Roadmap
 
@@ -468,8 +484,7 @@ the `gravel.datasets` Python package, four hazard fetchers, and back-compat depr
   `.load_with_metadata` and `gravel.datasets.tiger.counties/states/cbsas/places/urban_areas` give the
   relocated loaders a consistent home. The prior top-level entry points
   (`gravel.load_osm_graph[_with_metadata]`, `gravel.load_tiger_*`) and the whole `gravel.hazards`
-  module now forward through deprecation shims — still working, emitting `DeprecationWarning`, slated
-  for removal in 3.0.
+  module were forwarded through deprecation shims until 3.0, which removed them.
 
 ### Phase 4 — Alternative network substrates (2.7) ✅ shipped in 2.7.0
 
@@ -544,7 +559,7 @@ must at least track real load. Tested directly on DeepMind **OPFData** solved AC
 per branch both the thermal limit (`rate_a`, MVA) and the solved flow |S| = √(pf²+qf²). Per solved
 state: Spearman rank correlation of Gravel edge betweenness vs real |S|, and the overlap of the 30%
 most-between lines with the 30% most-loaded (random ≈ 0.30). Reproduce with
-[`scripts/validate_cascade_powerflow.py`](../scripts/validate_cascade_powerflow.py):
+[`scripts/validate_cascade_powerflow.py`](https://github.com/rhoekstr/gravel/blob/main/scripts/validate_cascade_powerflow.py):
 
 | case | branches | ρ(unit, \|S\|) | ρ(br_x, \|S\|) | ρ(br_x, util) | top-30% overlap |
 |---|---:|---:|---:|---:|---:|
@@ -595,8 +610,8 @@ cross-arch libomp — exposed that build-time dependency clones are a release li
   nlohmann/json, pybind11, and Catch2 still `FetchContent`-clone from github at build time. Vendor or
   checksum-pin the rest so a release can never be blocked by an upstream host outage.
 - **conda-forge is stale (targets 2.2.x) — currently not a supported channel.** The README and docs no
-  longer advertise it. Either revive the feedstock and bump it to the current PyPI release (2.7.0), or
-  formally drop conda-forge; until then, PyPI is the only distribution.
+  longer advertise it. Either revive the recipe for the current release or formally drop conda-forge; until then, PyPI
+  is the only distribution.
 - ✅ **Refreshed headline performance numbers** (2026-07-01, `bench/baselines/routing_performance.md`).
   Re-benchmarked Release + OpenMP on real counties: distance matrix and `route_fragility` are ~5×
   faster on macOS post-2.3.0 (the April numbers were effectively serial), confirmed by a 1→10-thread

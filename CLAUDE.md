@@ -112,6 +112,7 @@ don't break them without a good reason.
 | **CLAUDE.md** (this) | the module map, the DAG, build/test, conventions |
 | `README.md` | the front-door overview, install, headline performance |
 | `REFERENCE.md` | any public API (functions, types) |
+| `docs/` site (`api/python.md`, `quickstart.md`, `installation.md`) | public Python names — the page lists them by hand, and the build fails on names that are gone |
 | `docs/PRD.md` | architecture / requirements, the DAG rationale |
 | `CHANGELOG.md` | every user-visible change (Keep-a-Changelog, SemVer) |
 | `CONTRIBUTING.md` | dev setup / style / PR process |

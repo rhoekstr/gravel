@@ -4,9 +4,10 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.1.x   | :white_check_mark: |
-| 2.0.x   | :x:                |
-| < 2.0   | :x:                |
+| 3.2.x   | :white_check_mark: |
+| < 3.2   | :x:                |
+
+Fixes go into a new release of the current version. Please upgrade before reporting.
 
 ## Reporting a Vulnerability
 
@@ -37,5 +38,5 @@ Issues in the Python bindings, CLI, or build system are also in scope.
 
 ## Known Limitations
 
-- Gravel does not sanitize user-provided file paths. If your application passes user-controlled paths to `load_osm_graph()` or similar, apply your own validation.
+- Gravel does not sanitize user-provided file paths. If your application passes user-controlled paths to `gravel.datasets.osm.load()` or similar, apply your own validation.
 - Large OSM files can consume significant memory. Adversarial inputs could trigger OOM — validate file sizes if loading from untrusted sources.

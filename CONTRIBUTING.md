@@ -38,6 +38,15 @@ ctest --test-dir build --output-on-failure
 cmake -B build -DGRAVEL_USE_OSMIUM=ON
 ```
 
+### Docs site
+
+The API pages are generated from the compiled package, so install it first:
+
+```bash
+pip install . -r docs/requirements.txt
+make -C docs html SPHINXOPTS="-W --keep-going"   # fails on warnings, as CI does
+```
+
 ## Code Style
 
 ### C++
@@ -107,7 +116,7 @@ Real-world OSM data tests live in `tests/test_real_osm.cpp` and `tests/test_perf
 3. Add/update tests
 4. Ensure `ctest --test-dir build` passes with no failures
 5. Update `CHANGELOG.md` under an "Unreleased" section
-6. Update `REFERENCE.md` if you added/changed public API
+6. Update `REFERENCE.md` and `docs/api/python.md` if you added/changed public API
 7. Submit a PR with a clear description of the change and its motivation
 
 ## Architecture Rules
@@ -121,11 +130,12 @@ Respect the sub-library dependency DAG (see `docs/PRD.md` section "Architecture 
 | `gravel-simplify` | core, ch | fragility, geo, us |
 | `gravel-fragility` | core, ch, simplify | geo, us |
 | `gravel-geo` | core, simplify | fragility, us |
-| `gravel-us` | geo | fragility |
+| `gravel-datasets` | core, simplify, geo | fragility, us |
+| `gravel-us` | geo, datasets | fragility |
 
 ## Reporting Security Issues
 
-Do not open a public issue for security vulnerabilities. Email the maintainers directly (see repository contact).
+Do not open a public issue for security vulnerabilities. See [SECURITY.md](https://github.com/rhoekstr/gravel/blob/main/SECURITY.md).
 
 ## License
 

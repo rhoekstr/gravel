@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Gravel can be included in another CMake project** with `add_subdirectory`. It looked for its bundled Eigen in the
+  other project's folder, and did not pass on its C++20 requirement.
+- `gravel --help` and the CMake project reported version 1.0. They now report the real version.
+
+### Documentation
+- **The [documentation site](https://rhoekstr.github.io/gravel/) now has a working Python API reference.** It was
+  empty, because the site was built without the compiled library. It now covers every public function and type, and
+  the technical reference, changelog and contributing guide are on the site too.
+- `REFERENCE.md` checked against the code: renamed fields in `AnalysisContextStats`, moved headers, function signatures and
+  command-line options corrected, and missing types and helpers added (new §38).
+- The quick start and the C++ examples run as written. The examples have a CMake build and the list covers all of them.
+- `SECURITY.md`, the release checklist and the requirements document are up to date with 3.2.
+- Tests now fail if a public name is missing from the docs, a Python sample uses a name that doesn't exist, or the version
+  numbers disagree. Pull requests build the docs with warnings treated as errors.
+
 ## [3.2.0] — 2026-12-25
 
 Existing code keeps working, but several fixes change results. **Recompute these before comparing them with 3.2:**
