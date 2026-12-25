@@ -10,13 +10,14 @@ Run: python examples/python/02_location_fragility.py path/to/county.osm.pbf
 """
 
 import sys
+
 import gravel
 
 
 def main(pbf_path: str):
     # Load OSM PBF into a graph
     print(f"Loading {pbf_path}...")
-    graph = gravel.load_osm_graph(pbf_path, gravel.SpeedProfile.car())
+    graph = gravel.datasets.osm.load(pbf_path)
     print(f"  {graph.node_count:,} nodes, {graph.edge_count:,} edges\n")
 
     # Build CH

@@ -64,7 +64,7 @@ Traditional routing libraries answer "what is the shortest path?" Gravel answers
 import gravel
 
 # Load a road network
-graph = gravel.load_osm_graph("county.osm.pbf", gravel.SpeedProfile.car())
+graph = gravel.datasets.osm.load("county.osm.pbf")
 ch = gravel.build_ch(graph)
 
 # Compute isolation fragility

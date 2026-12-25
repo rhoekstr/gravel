@@ -3391,7 +3391,7 @@ aligns with the i-th COO edge.
 
 ```python
 import gravel
-g, md = gravel.load_osm_graph_with_metadata("county.osm.pbf")
+g, md = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
 s, t, w = g.to_coo()              # parallel edge arrays
 coords = g.node_coordinates()     # (N, 2) lat/lon
 g2 = gravel.Graph.from_coo(g.node_count, s, t, w, coords)  # round-trips exactly
@@ -3400,7 +3400,7 @@ g2 = gravel.Graph.from_coo(g.node_count, s, t, w, coords)  # round-trips exactly
 ### 31.2 OSM edge metadata
 
 ```python
-graph, metadata = gravel.load_osm_graph_with_metadata(
+graph, metadata = gravel.datasets.osm.load_with_metadata(
     pbf_path, speed_profile=gravel.SpeedProfile.car(), bidirectional=True)
 ```
 
@@ -3449,7 +3449,7 @@ lazy-imported inside the function that needs it.
 
 ```python
 from gravel import interop
-g, md = gravel.load_osm_graph_with_metadata("county.osm.pbf")
+g, md = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
 
 G = interop.to_networkx(g, metadata=md)        # NetworkX DiGraph with highway/lanes/... attrs
 gdf = interop.to_geodataframe(g, metadata=md)  # GeoDataFrame; gdf.explore() -> interactive map
@@ -3599,7 +3599,7 @@ An **experimental, purely topological** overload stress test — not a physical 
   slow-down delay rather than binary blockage), see the separate flow layer,
   [`docs/FLOW_LAYER.md`](docs/FLOW_LAYER.md).
 
-### 33.5 Floodplain / hazard ingestion (`gravel.hazards`, Python)
+### 33.5 Floodplain / hazard ingestion (`gravel.datasets.nfhl`, Python)
 
 Turns a spatial hazard footprint into the per-edge probability array §33.3 consumes. Pure Python —
 the DAG keeps `gravel-fragility` hazard-agnostic, so derivation lives here; the spatial predicate
@@ -3607,21 +3607,21 @@ reuses the shipped `edges_in_polygon`. Two layers:
 
 | Function | Input | Notes |
 |----------|-------|-------|
-| `hazard_edge_probabilities(graph, zones, *, baseline=0.0)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when **both** endpoints are inside (matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++, per-zone bbox pre-filter + per-node PIP caching): ~228 ms for 101,760 edges × 250 zones. |
-| `flood_edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=NFHL_EVENT_CLOSURE, baseline=0.0, default_probability=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[interop]`. |
-| `fetch_nfhl_flood_zones(bbox, *, endpoint=NFHL_ENDPOINT, layer=28, timeout=60, page_size=100)` | `(min_lon, min_lat, max_lon, max_lat)` | Fetches real FEMA NFHL flood polygons (paginated ArcGIS query, stdlib HTTP) → a `FLD_ZONE` `GeoDataFrame` (EPSG:4326). Needs `[interop]`. |
+| `datasets._hazard.hazard_edge_probabilities(graph, zones, *, baseline=0.0)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when **both** endpoints are inside (matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++, per-zone bbox pre-filter + per-node PIP caching): ~228 ms for 101,760 edges × 250 zones. |
+| `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
+| `nfhl.fetch(bbox, *, endpoint=ENDPOINT, layer=28, timeout=60, page_size=100)` | `(min_lon, min_lat, max_lon, max_lat)` | Fetches real FEMA NFHL flood polygons (paginated ArcGIS query, stdlib HTTP) → `(GeoDataFrame, Provenance)`, the frame carrying `FLD_ZONE` (EPSG:4326). Needs `[datasets]`. |
 
-**Configuring the endpoint.** `NFHL_ENDPOINT` defaults to FEMA's public service
+**Configuring the endpoint.** `nfhl.ENDPOINT` defaults to FEMA's public service
 (`…/arcgis/rest/services/public/NFHL/MapServer`); override with the `GRAVEL_NFHL_ENDPOINT`
 environment variable or the `endpoint=` argument (mirror / self-hosted copy). NFHL rejects large
-GeoJSON pages with HTTP 500, so `fetch_nfhl_flood_zones` pages small and halves on a 500.
-`nfhl_zone_color(zone)` gives an RGBA severity ramp for drawing the risk layer.
+GeoJSON pages with HTTP 500, so `nfhl.fetch` pages small and halves on a 500.
+`nfhl.zone_color(zone)` gives an RGBA severity ramp for drawing the risk layer.
 
 **Probability semantics (pick deliberately).** `prob[e]` is the chance edge `e` fails in one Monte
 Carlo run, so what a "run" means is your choice:
-- `NFHL_EVENT_CLOSURE` (default) — `P(road impassable | the design flood occurs)`; a run is one
+- `nfhl.EVENT_CLOSURE` (default) — `P(road impassable | the design flood occurs)`; a run is one
   design-flood realization. **Illustrative** closure rates (SFHA ≈ 0.9, V ≈ 0.95), not FEMA-published — sweep them.
-- `NFHL_ANNUAL_PROBABILITY` — the zone's annual exceedance (SFHA = 0.01, 0.2%-zone = 0.002); a run is
+- `nfhl.ANNUAL_PROBABILITY` — the zone's annual exceedance (SFHA = 0.01, 0.2%-zone = 0.002); a run is
   one "year." **Grounded** in the zone definitions.
 
 **Caveats:** both-endpoints rule (boundary-straddling edges excluded); interior rings/holes ignored
@@ -3630,11 +3630,11 @@ independently; cost is O(#rings × #nodes) — dissolve the layer by zone for na
 
 ```python
 import geopandas as gpd, gravel
-from gravel import hazards
-g, _ = gravel.load_osm_graph_with_metadata("county.osm.pbf")
+from gravel.datasets import nfhl
+g, _ = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
 ch = gravel.build_ch(g); idx = gravel.ShortcutIndex(ch)
-flood = hazards.fetch_nfhl_flood_zones((-82.60, 35.55, -82.52, 35.64))  # live FEMA NFHL
-probs = hazards.flood_edge_probabilities(g, flood)        # design-flood scenario
+flood, _ = nfhl.fetch((-82.60, 35.55, -82.52, 35.64))  # live FEMA NFHL
+probs = nfhl.edge_probabilities(g, flood)        # design-flood scenario
 res = gravel.stochastic_fragility(g, ch, idx, probs, gravel.StochasticFragilityConfig())
 ```
 
@@ -3666,11 +3666,12 @@ greyed, not painted "failed first". `hazard` draws risk geometry (e.g. a floodpl
 
 ```python
 import gravel
-from gravel import hazards, viz
+from gravel import viz
+from gravel.datasets import nfhl
 
-g, _ = gravel.load_osm_graph_with_metadata("county.osm.pbf")
+g, _ = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
 ch = gravel.build_ch(g); idx = gravel.ShortcutIndex(ch)
-probs = hazards.flood_edge_probabilities(g, flood_gdf)
+probs = nfhl.edge_probabilities(g, flood_gdf)
 res = gravel.stochastic_fragility(g, ch, idx, probs, gravel.StochasticFragilityConfig())
 
 # Tier 1: one call to a publication-ready static map, roads over the floodplain.
@@ -3750,9 +3751,10 @@ colors. This makes the network amplification visible — few blocked crossings c
 area (which the severed-% curve already counts).
 
 ```python
-from gravel import hazards, viz
-flood = hazards.fetch_nfhl_flood_zones(bbox)              # real FEMA NFHL
-probs = hazards.flood_edge_probabilities(sg, flood)
+from gravel import viz
+from gravel.datasets import nfhl
+flood, _ = nfhl.fetch(bbox)              # real FEMA NFHL
+probs = nfhl.edge_probabilities(sg, flood)
 order = viz.failure_sequence_from_probabilities(probs, seed=1, limit=1000, stages=50)
 viz.dashboard_html(sg, order, "flood_dashboard.html",
                    edge_geometry=sres.edge_geometry, hazard=flood, hazard_zone_field="FLD_ZONE")
@@ -3786,7 +3788,7 @@ is left empty (the pruned edge set would misalign) — threading it through prun
 
 ```python
 import gravel
-g, _ = gravel.load_osm_graph_with_metadata("county.osm.pbf")
+g, _ = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
 cfg = gravel.SimplificationConfig(); cfg.emit_geometry = True
 res = gravel.simplify_graph(g, None, None, cfg)
 gdf = gravel.interop.to_geodataframe(res.graph, edge_geometry=res.edge_geometry)

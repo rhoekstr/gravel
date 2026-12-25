@@ -2,7 +2,7 @@
 
 End-to-end use of the 2.5.0 stack:
 
-  real road geometry (2B)  →  FEMA NFHL flood zones (gravel.hazards.fetch_nfhl_flood_zones)
+  real road geometry (2B)  →  FEMA NFHL flood zones (gravel.datasets.nfhl.fetch)
   →  per-edge flood probability (flood_edge_probabilities)
   →  a stochastic flood-driven removal order (viz.failure_sequence_from_probabilities)
   →  a self-contained dashboard: map + "% of trips severed" chart (viz.dashboard_html)
@@ -23,7 +23,8 @@ import sys
 
 import gravel
 import numpy as np
-from gravel import hazards, viz
+from gravel import viz
+from gravel.datasets import nfhl, osm
 
 
 def main(roads_path: str, out_path: str) -> None:
@@ -31,7 +32,7 @@ def main(roads_path: str, out_path: str) -> None:
         raise SystemExit("this example needs an OSM-enabled build (gravel.HAS_OSM is False)")
 
     # 1. Roads -> simplified graph keeping real road geometry.
-    g, _ = gravel.load_osm_graph_with_metadata(roads_path)
+    g, _ = osm.load_with_metadata(roads_path)
     cfg = gravel.SimplificationConfig()
     cfg.emit_geometry = True
     cfg.estimate_degradation = False
@@ -43,12 +44,12 @@ def main(roads_path: str, out_path: str) -> None:
     coords = sg.node_coordinates()  # (N, 2) [lat, lon]
     bbox = (float(coords[:, 1].min()), float(coords[:, 0].min()),
             float(coords[:, 1].max()), float(coords[:, 0].max()))
-    flood = hazards.fetch_nfhl_flood_zones(bbox)
+    flood, _ = nfhl.fetch(bbox)
     print(f"FEMA NFHL zones: {len(flood)}  ({flood['FLD_ZONE'].value_counts().to_dict()})")
 
     # 3. Per-edge flood probability (from the detailed polygons), then a stochastic
     #    flood-driven removal order.
-    probs = hazards.flood_edge_probabilities(sg, flood)  # design-flood closure rates
+    probs = nfhl.edge_probabilities(sg, flood)  # design-flood closure rates
     print(f"flood-exposed edges: {(probs > 0).sum()} of {sg.edge_count}")
     # Raw NFHL geometry is extremely detailed; simplify a display copy (~20 m) so the
     # embedded map layer stays small. Probabilities above used the full-detail polygons.

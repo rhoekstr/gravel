@@ -134,11 +134,11 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
 ## US-Specific (TIGER/FIPS)
 
 ```{eval-rst}
-.. autofunction:: load_tiger_counties
-.. autofunction:: load_tiger_states
-.. autofunction:: load_tiger_cbsas
-.. autofunction:: load_tiger_places
-.. autofunction:: load_tiger_urban_areas
+.. autofunction:: gravel.datasets.tiger.counties
+.. autofunction:: gravel.datasets.tiger.states
+.. autofunction:: gravel.datasets.tiger.cbsas
+.. autofunction:: gravel.datasets.tiger.places
+.. autofunction:: gravel.datasets.tiger.urban_areas
 ```
 
 ## OSM Loading (optional)
@@ -150,7 +150,8 @@ Only available when built with `GRAVEL_USE_OSMIUM=ON`.
     :members:
 .. autoclass:: OSMConfig
     :members:
-.. autofunction:: load_osm_graph
+.. autofunction:: gravel.datasets.osm.load
+.. autofunction:: gravel.datasets.osm.load_with_metadata
 ```
 
 ## Edge Sampling

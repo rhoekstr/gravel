@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "python"))
 
 import gravel  # noqa: E402
 import numpy as np  # noqa: E402
-from gravel import hazards  # noqa: E402
+from gravel.datasets._hazard import hazard_edge_probabilities  # noqa: E402
 
 
 def _coord_grid(n):
@@ -53,7 +53,7 @@ def main():
     # 1. Capacity-aware edge importance (normalize + weight)
     # ------------------------------------------------------------------
     # In practice capacity comes from OSM metadata:
-    #   graph, md = gravel.load_osm_graph_with_metadata("county.osm.pbf")
+    #   graph, md = gravel.datasets.osm.load_with_metadata("county.osm.pbf")
     #   capacity = gravel.estimate_capacity(md, gravel.CapacityConfig.hcm())
     # Here we synthesize a capacity array.
     capacity = [500.0 + (e % 5) * 400.0 for e in range(g.edge_count)]
@@ -85,11 +85,11 @@ def main():
         gravel.Coord(0.40, -0.1), gravel.Coord(0.40, 1.1),
         gravel.Coord(0.60, 1.1), gravel.Coord(0.60, -0.1),
     ]
-    probs = hazards.hazard_edge_probabilities(fg, [(flood, 0.75)], baseline=0.02)
+    probs = hazard_edge_probabilities(fg, [(flood, 0.75)], baseline=0.02)
     flooded = int((probs > 0.02).sum())
-    # With real FEMA data (needs the [interop] extra):
+    # With real FEMA data (needs the [datasets] extra):
     #   import geopandas as gpd
-    #   probs = hazards.flood_edge_probabilities(fg, gpd.read_file("NFHL_*_FLD_HAZ_AR.shp"))
+    #   probs = gravel.datasets.nfhl.edge_probabilities(fg, gpd.read_file("NFHL_*_FLD_HAZ_AR.shp"))
 
     sc = gravel.StochasticFragilityConfig()
     sc.monte_carlo_runs = 100

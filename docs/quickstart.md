@@ -11,7 +11,7 @@ import gravel
 
 # Download Swain County NC from Geofabrik first:
 #   https://download.geofabrik.de/north-america/us/north-carolina.html
-graph = gravel.load_osm_graph("swain_county.osm.pbf", gravel.SpeedProfile.car())
+graph = gravel.datasets.osm.load("swain_county.osm.pbf")
 print(f"{graph.node_count:,} nodes, {graph.edge_count:,} edges")
 ```
 

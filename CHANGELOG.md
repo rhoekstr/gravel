@@ -4,6 +4,24 @@ All notable changes to Gravel are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Examples and scripts that still used API removed in 3.0.0** — examples 02, 03, 04 and 08 and
+  `scripts/{benchmark_routing,national_fragility,national_inter_county}.py` called
+  `gravel.load_osm_graph*` or `gravel.hazards`. They now use `gravel.datasets.{osm,nfhl}`.
+  `national_fragility.py` was the serious one: it caught the error and recorded every county as
+  `load_error` instead of stopping. Example 03 also set `skip_spectral`, which Python does not expose; it
+  now samples betweenness instead. A new test checks that every `gravel` name used in `examples/` and
+  `scripts/` exists.
+
+### Documentation
+- `docs/FLOW_LAYER.md` now contains the Chicago θ-calibration study that other docs already pointed to,
+  including a caveat not previously disclosed: the Cermak test closure never reached its target load, so
+  the "does not identify" verdict rests on the Halsted closure alone.
+- `REFERENCE.md`, the quick-start and the API pages no longer show loaders or the `hazards` module
+  removed in 3.0.0.
+
 ## [3.1.0] — 2026-07-13
 
 ### Added
