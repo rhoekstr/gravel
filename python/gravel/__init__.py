@@ -249,7 +249,7 @@ from . import (  # noqa: E402
     viz,
 )
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"
 
 __all__ = [
     # Feature flags
