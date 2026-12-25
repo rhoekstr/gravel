@@ -201,6 +201,7 @@ At-scale benchmarks:
 
 ## Documentation
 
+- **[HIGHLIGHTS.md](HIGHLIGHTS.md)** — what each big release brought; every change is in the [changelog](CHANGELOG.md)
 - **[REFERENCE.md](REFERENCE.md)** — complete API reference (all functions, all types)
 - **[docs/PRD.md](docs/PRD.md)** — product requirements and architecture
 - **[Documentation site](https://rhoekstr.github.io/gravel/)** — guides and the Python API (source in [docs/](docs/))

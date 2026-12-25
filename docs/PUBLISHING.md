@@ -7,6 +7,7 @@ Step-by-step guide for releasing Gravel on GitHub and PyPI. (conda-forge is not 
 - [ ] Set the version in `pyproject.toml`, `python/gravel/__init__.py`, `CMakeLists.txt`, `docs/conf.py`, the README
       citation and `CLAUDE.md` (`python/tests/test_versions.py` fails if they disagree)
 - [ ] Update `CHANGELOG.md`: move "Unreleased" to a dated version heading
+- [ ] If the release brings something big, add it to the top of `HIGHLIGHTS.md`
 - [ ] Update the supported version in `SECURITY.md`
 - [ ] Run the tests: `ctest --test-dir build` and `pytest python/tests/`
 - [ ] Build the docs: see [CONTRIBUTING](https://github.com/rhoekstr/gravel/blob/main/CONTRIBUTING.md)

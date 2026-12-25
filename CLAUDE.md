@@ -116,6 +116,7 @@ don't break them without a good reason.
 | `docs/` site (`api/python.md`, `quickstart.md`, `installation.md`) | public Python names — the page lists them by hand, and the build fails on names that are gone |
 | `docs/PRD.md` | architecture / requirements, the DAG rationale |
 | `CHANGELOG.md` | every user-visible change (Keep-a-Changelog, SemVer) |
+| `HIGHLIGHTS.md` | a release with a major feature, algorithm or speedup; written as a benefit, no fixes or tweaks |
 | `CONTRIBUTING.md` | dev setup / style / PR process |
 
 Settled decisions live in these docs — update the doc **in the same change** as the code.

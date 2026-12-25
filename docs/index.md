@@ -30,6 +30,7 @@ FLOW_LAYER
 :caption: Project
 :maxdepth: 1
 
+highlights
 changelog
 contributing
 PUBLISHING
