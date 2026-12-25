@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [4.1.0] — 2026-12-25
+
+Nothing changes unless you use the new options.
+
 ### Added
 - **Bridges can stay open over a flood.** Pass `elevated` to `nfhl.edge_probabilities`, `hazard_edge_probabilities`,
   `edges_in_polygon` or `ScenarioConfig`, and the roads it flags are never in a hazard zone. `datasets.osm.elevated_edges`
