@@ -1036,11 +1036,23 @@ PYBIND11_MODULE(_gravel, m) {
 
     // --- Scenario Fragility ---
 
+    py::enum_<HazardRule>(m, "HazardRule",
+        "When an edge counts as inside a hazard zone. INTERSECTS is a plan-view test: a bridge "
+        "spanning a flood zone is flagged although its deck may stay dry.")
+        .value("BOTH_ENDPOINTS", HazardRule::BOTH_ENDPOINTS,
+               "Both endpoints lie inside the zone (default); misses edges that cross it.")
+        .value("INTERSECTS", HazardRule::INTERSECTS,
+               "Any part of the edge touches the zone, even with no node inside.");
+
     py::class_<ScenarioConfig>(m, "ScenarioConfig")
         .def(py::init<>())
         .def_readwrite("baseline", &ScenarioConfig::baseline)
         .def_readwrite("blocked_edges", &ScenarioConfig::blocked_edges)
-        .def_readwrite("hazard_footprint", &ScenarioConfig::hazard_footprint);
+        .def_readwrite("hazard_footprint", &ScenarioConfig::hazard_footprint)
+        .def_readwrite("hazard_rule", &ScenarioConfig::hazard_rule,
+                       "Which edges hazard_footprint blocks (HazardRule; default BOTH_ENDPOINTS).")
+        .def_readwrite("edge_geometry", &ScenarioConfig::edge_geometry,
+                       "Optional EdgeGeometry (copied) used by HazardRule.INTERSECTS.");
 
     py::class_<ScenarioResult>(m, "ScenarioResult")
         .def_readonly("baseline", &ScenarioResult::baseline)
@@ -1057,17 +1069,26 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("edges_in_polygon", &edges_in_polygon,
           py::arg("graph"), py::arg("polygon"),
-          "Find graph edges within a polygon (for hazard footprint conversion)");
+          py::arg("rule") = HazardRule::BOTH_ENDPOINTS, py::arg("geometry") = nullptr,
+          "Graph edges inside a polygon as (u, v) pairs, for hazard footprint conversion. `rule` "
+          "decides what counts as inside; `geometry` (an EdgeGeometry aligned with the graph) "
+          "supplies real road shapes for HazardRule.INTERSECTS.",
+          py::call_guard<py::gil_scoped_release>());
 
     m.def("hazard_edge_probabilities",
           [](const ArrayGraph& graph, const std::vector<std::pair<Polygon, double>>& zones,
-             double baseline) {
-              std::vector<double> out = hazard_edge_probabilities(graph, zones, baseline);
+             double baseline, HazardRule rule, const EdgeGeometry* geometry) {
+              std::vector<double> out;
+              {
+                  py::gil_scoped_release release;
+                  out = hazard_edge_probabilities(graph, zones, baseline, rule, geometry);
+              }
               return py::array_t<double>(static_cast<py::ssize_t>(out.size()), out.data());
           },
           py::arg("graph"), py::arg("zones"), py::arg("baseline") = 0.0,
-          "Per-edge failure probability (CSR order) from (polygon, prob) zones; both endpoints "
-          "inside, max wins, bbox-prefiltered.");
+          py::arg("rule") = HazardRule::BOTH_ENDPOINTS, py::arg("geometry") = nullptr,
+          "Per-edge failure probability (CSR order) from (polygon, prob) zones; max wins where "
+          "zones overlap. `rule` and `geometry` as in edges_in_polygon.");
 
     // --- Stochastic fragility (Monte Carlo over per-edge failure probabilities) ---
     py::enum_<StochasticTarget>(m, "StochasticTarget")
@@ -1411,10 +1432,6 @@ PYBIND11_MODULE(_gravel, m) {
         .def("distance_blocking", &BlockedCHQuery::distance_blocking,
              py::arg("source"), py::arg("target"), py::arg("blocked_edges"),
              "Distance query with blocked edges");
-
-    m.def("edges_in_polygon", &edges_in_polygon,
-          py::arg("graph"), py::arg("polygon"),
-          "Find all graph edges whose both endpoints fall within a polygon");
 
     // --- Graph edge access ---
 

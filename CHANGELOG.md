@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **`HazardRule.INTERSECTS`: catch roads that cross a hazard zone.** Until now an edge counted as inside
+  a zone only if both endpoints were, so a road crossing a narrow floodplain was missed: on Swain County
+  the old rule finds about half of the edges crossed by a 20 m strip. The new opt-in rule tests real
+  intersection, along the stored `EdgeGeometry` polyline when one is passed. Available as `rule=` /
+  `geometry=` on `edges_in_polygon`, `hazard_edge_probabilities` and every hazard dataset's
+  `edge_probabilities`, and as `ScenarioConfig.hazard_rule` / `edge_geometry`. It agrees with shapely's
+  `intersects` on every edge tested (133 million edge–zone checks on Swain County) and costs about the
+  same as the old rule. The default is still `BOTH_ENDPOINTS`. **A bridge over a flood zone is flagged
+  too, although its deck may stay dry**, so decide how to treat bridges (`REFERENCE.md` §17.6 shows one
+  way). C++ also gains `segments_intersect`.
 - `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
   disconnected.
 

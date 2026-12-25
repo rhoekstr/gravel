@@ -90,6 +90,8 @@ from ._gravel import (  # noqa: E402
     Geometry,
     # --- Core types ---
     Graph,
+    # --- Hazard overlay ---
+    HazardRule,
     # --- Inter-region progressive fragility ---
     InterRegionFragilityConfig,
     InterRegionFragilityResult,
@@ -287,6 +289,7 @@ __all__ = [
     "ProgressiveFragilityConfig", "ProgressiveFragilityResult", "progressive_fragility",
     # Scenario fragility
     "ScenarioConfig", "ScenarioResult", "scenario_fragility", "edges_in_polygon",
+    "HazardRule",
     # Stochastic fragility
     "StochasticFragilityConfig", "StochasticFragilityResult", "StochasticTarget",
     "stochastic_fragility",

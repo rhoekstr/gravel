@@ -29,6 +29,7 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from .._gravel import HazardRule
 from ._arcgis import query_layer
 from ._hazard import edge_probabilities_from_frame
 from ._provenance import Provenance
@@ -209,6 +210,8 @@ def edge_probabilities(
     rating_probabilities: dict[str, float] | None = None,
     baseline: float = 0.0,
     default_probability: float | None = None,
+    rule: HazardRule = HazardRule.BOTH_ENDPOINTS,
+    geometry=None,
 ):
     """Per-edge annual failure probability from an NRI risk ``GeoDataFrame``.
 
@@ -222,10 +225,16 @@ def edge_probabilities(
 
     Because the NRI is an **annualized baseline** rather than an event footprint,
     a Monte-Carlo "run" over this array is a year of exposure, not a dated event.
+
+    By default an edge counts only when both endpoints are inside a polygon.
+    ``rule=gravel.HazardRule.INTERSECTS`` also catches roads that cross one, along
+    their real shape if ``geometry`` (an aligned :class:`gravel.EdgeGeometry`) is
+    given; it is a plan-view test, so bridges over a zone are flagged too.
     """
     table = rating_probabilities if rating_probabilities is not None else RISK_CLOSURE
     return edge_probabilities_from_frame(
         graph, footprint,
         code_field=rating_field, code_probabilities=table,
         baseline=baseline, default_probability=default_probability,
+        rule=rule, geometry=geometry,
     )

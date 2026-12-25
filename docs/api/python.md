@@ -74,6 +74,8 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
     :members:
 .. autofunction:: scenario_fragility
 .. autofunction:: edges_in_polygon
+.. autoclass:: HazardRule
+    :members:
 ```
 
 ### Progressive Elimination
