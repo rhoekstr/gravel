@@ -89,6 +89,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   score, so the first removal looked like a huge jump. This inflated `auc_excess` and could set
   `jump_detected` falsely, and it lowered `auc_raw` and `auc_normalized`. Recompute those four. The other
   strategies score only added damage and were right.
+- **Reopening a closed one-way road turned it into a two-way road.** This lowered the partly closed part of
+  the curve in `location_fragility` (Monte Carlo and greedy betweenness) and `inter_region_fragility`, and
+  so `auc_normalized`: 0.143 instead of 0.147 on New Castle County, DE. `isolation_risk` is measured before
+  anything reopens and is unchanged. `IncrementalSSSP::restore_edge` now uses the graph's own edges and
+  ignores its weight argument.
+- **`build_reduced_graph` used the central-to-border travel time for both directions.** On one-way and
+  divided roads this made `inter_region_fragility` baselines wrong, by about 2 minutes on two of three Rhode
+  Island county pairs. Each direction is now measured. A two-way border road also stays closed until both of
+  its entries reopen. Recompute earlier inter-region results.
 - `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
   the filter may be any Python function of the edge index.
 - `ensemble_fragility` with `num_runs = 0` and `weight_sensitivity` with fewer than two `grid_points` read

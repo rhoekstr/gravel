@@ -185,11 +185,11 @@ ReducedGraph build_reduced_graph(
             if (b == central_orig) continue;
 
             NodeID border_reduced = original_to_reduced[b];
-            Weight d = chq.distance(central_orig, b);
-            if (d >= INF_WEIGHT) continue;
-
-            edges.push_back({central_reduced, border_reduced, d});
-            edges.push_back({border_reduced, central_reduced, d});
+            // One-way and divided roads make the two directions differ, so measure each.
+            const Weight out = chq.distance(central_orig, b);
+            if (out < INF_WEIGHT) edges.push_back({central_reduced, border_reduced, out});
+            const Weight back = chq.distance(b, central_orig);
+            if (back < INF_WEIGHT) edges.push_back({border_reduced, central_reduced, back});
         }
     }
 

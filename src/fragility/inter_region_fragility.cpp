@@ -98,10 +98,13 @@ InterRegionFragilityResult inter_region_fragility(
             auto shuffled = candidate_edges;
             std::shuffle(shuffled.begin(), shuffled.end(), rng);
 
+            // A two-way road is listed once per direction but closes as one, so it reopens only when
+            // the last of its entries does.
             std::unordered_set<uint64_t> blocked;
-            for (uint32_t i = 0; i < k_used && i < shuffled.size(); ++i) {
-                blocked.insert(IncrementalSSSP::edge_key(
-                    shuffled[i].first, shuffled[i].second));
+            std::vector<bool> reopens(k_used, false);
+            for (uint32_t i = 0; i < k_used; ++i) {
+                reopens[i] = blocked.insert(IncrementalSSSP::edge_key(
+                    shuffled[i].first, shuffled[i].second)).second;
             }
 
             std::vector<uint32_t> sources = {central_src};
@@ -112,16 +115,8 @@ InterRegionFragilityResult inter_region_fragility(
 
             for (uint32_t i = 0; i < k_used; ++i) {
                 uint32_t restore_idx = k_used - 1 - i;
-                if (restore_idx >= shuffled.size()) break;
-
                 const auto& e = shuffled[restore_idx];
-                auto targets = reduced.graph->outgoing_targets(e.first);
-                auto weights = reduced.graph->outgoing_weights(e.first);
-                Weight ew = 0;
-                for (size_t t = 0; t < targets.size(); ++t) {
-                    if (targets[t] == e.second) { ew = weights[t]; break; }
-                }
-                sssp.restore_edge(e.first, e.second, ew);
+                if (reopens[restore_idx]) sssp.restore_edge(e.first, e.second, 0);
 
                 Weight d_restored = sssp.dist(0, central_tgt);
                 pair_result.curve[i + 1].run_values.push_back(static_cast<double>(d_restored));
