@@ -1,4 +1,5 @@
 #include <pybind11/pybind11.h>
+#include <pybind11/functional.h>
 #include <pybind11/stl.h>
 #include <pybind11/numpy.h>
 #include "gravel/core/types.h"
@@ -37,6 +38,7 @@
 #include "gravel/analysis/closure_risk.h"
 #include "gravel/simplify/simplify.h"
 #include "gravel/core/edge_labels.h"
+#include "gravel/snap/snapper.h"
 #include "gravel/simplify/bridge_classification.h"
 #include "gravel/analysis/scenario_fragility.h"
 #include "gravel/analysis/uncertainty.h"
@@ -671,6 +673,10 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("od_sample_count", &CountyFragilityConfig::od_sample_count)
         .def_readwrite("seed", &CountyFragilityConfig::seed)
         .def_readwrite("weights", &CountyFragilityConfig::weights)
+        .def_readwrite("skip_spectral", &CountyFragilityConfig::skip_spectral,
+                       "Skip algebraic connectivity and the Kirchhoff index (default False). Much "
+                       "faster on large areas, but the composite then scores connectivity as worst "
+                       "case (1.0), so compare it only with other runs that skip them.")
         .def_readwrite("node_weights", &CountyFragilityConfig::node_weights,
                        "Weight per node of the full graph (e.g. population): O-D pairs are sampled in "
                        "proportion to it. Empty (default) samples nodes uniformly.");
@@ -710,7 +716,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("build_analysis_context", &build_analysis_context,
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"), py::arg("config"),
-          "Build cached analysis context for repeated fragility computations");
+          "Build cached analysis context for repeated fragility computations",
+          py::call_guard<py::gil_scoped_release>());
 
     m.def("county_fragility_with_context", [](const ArrayGraph& g, const ContractionResult& ch,
                                                const ShortcutIndex& idx, const CountyFragilityConfig& cfg,
@@ -718,7 +725,8 @@ PYBIND11_MODULE(_gravel, m) {
         return county_fragility_index(g, ch, idx, cfg, &ctx);
     }, py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"),
        py::arg("config"), py::arg("context"),
-       "County fragility using pre-built analysis context");
+       "County fragility using pre-built analysis context",
+          py::call_guard<py::gil_scoped_release>());
 
     // BridgeResult (already used in county fragility)
     py::class_<BridgeResult>(m, "BridgeResult")
@@ -900,7 +908,34 @@ PYBIND11_MODULE(_gravel, m) {
           py::arg("tier3_multiplier") = 3.0,
           "Compute seasonal weight multipliers from closure risk tiers");
 
-    // --- v0.7: Snap quality report ---
+    // --- Snapping ---
+
+    py::class_<SnapResult>(m, "SnapResult", "Where a point landed on the network.")
+        .def_readonly("edge_source", &SnapResult::edge_source)
+        .def_readonly("edge_target", &SnapResult::edge_target)
+        .def_readonly("t", &SnapResult::t, "Position along the edge: 0 at source, 1 at target.")
+        .def_readonly("snapped_coord", &SnapResult::snapped_coord)
+        .def_readonly("dist_to_source", &SnapResult::dist_to_source)
+        .def_readonly("dist_to_target", &SnapResult::dist_to_target)
+        .def_readonly("snap_distance_m", &SnapResult::snap_distance_m)
+        .def_readonly("is_exact_node", &SnapResult::is_exact_node)
+        .def_readonly("edge_weight", &SnapResult::edge_weight)
+        .def("valid", &SnapResult::valid, "False if no edge was within max_distance_m.")
+        .def("__repr__", [](const SnapResult& r) {
+            if (!r.valid()) return std::string("SnapResult(no edge in range)");
+            return "SnapResult(edge=" + std::to_string(r.edge_source) + "->"
+                   + std::to_string(r.edge_target) + ", t=" + std::to_string(r.t)
+                   + ", snap_distance_m=" + std::to_string(r.snap_distance_m) + ")";
+        });
+
+    py::class_<Snapper>(m, "Snapper", "Snaps coordinates to the nearest edge of a graph.")
+        .def(py::init<const ArrayGraph&>(), py::arg("graph"),
+             py::keep_alive<1, 2>())  // stores the graph by reference
+        .def("snap", &Snapper::snap, py::arg("point"), py::arg("max_distance_m") = 500.0,
+             "Nearest edge to a Coord; check .valid(), which is False if none is in range.")
+        .def("snap_batch", &Snapper::snap_batch, py::arg("points"),
+             py::arg("max_distance_m") = 500.0, "Snap many Coords (parallel); same order as given.",
+             py::call_guard<py::gil_scoped_release>());
 
     py::class_<SnapQualityReport>(m, "SnapQualityReport")
         .def_readonly("total", &SnapQualityReport::total)
@@ -1031,7 +1066,7 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("make_category_filter", &make_category_filter,
           py::arg("labels"), py::arg("max_category"),
-          "Create edge filter predicate from category labels");
+          "Edge filter for classify_bridges: keeps edges whose category is <= max_category.");
 
     // --- Bridge Classification ---
 
@@ -1047,7 +1082,9 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("classify_bridges", &classify_bridges,
           py::arg("graph"), py::arg("edge_filter"),
-          "Classify bridges as structural or filter-induced");
+          "Classify the bridges of a filtered graph as structural (also bridges in the full graph) or "
+          "filter-induced. edge_filter(edge_index) -> bool says which edges to keep: use "
+          "make_category_filter or any Python function.");
 
     // --- Scenario Fragility ---
 
@@ -1209,7 +1246,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("ensemble_fragility", &ensemble_fragility,
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"), py::arg("config"),
-          "Run county_fragility_index N times with different seeds for variance estimation");
+          "Run county_fragility_index N times with different seeds for variance estimation",
+          py::call_guard<py::gil_scoped_release>());
 
     py::class_<WeightSensitivityConfig>(m, "WeightSensitivityConfig")
         .def(py::init<>())
@@ -1229,7 +1267,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("weight_sensitivity", &weight_sensitivity,
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"), py::arg("config"),
-          "One-at-a-time weight perturbation analysis for composite index stability");
+          "One-at-a-time weight perturbation analysis for composite index stability",
+          py::call_guard<py::gil_scoped_release>());
 
     // --- Edge Confidence ---
 
@@ -1270,7 +1309,8 @@ PYBIND11_MODULE(_gravel, m) {
 
     m.def("tiled_fragility_analysis", &tiled_fragility_analysis,
           py::arg("graph"), py::arg("ch"), py::arg("config"),
-          "Run location_fragility across a spatial grid for fragility field mapping");
+          "Run location_fragility across a spatial grid for fragility field mapping",
+          py::call_guard<py::gil_scoped_release>());
 
     // --- Progressive Elimination Fragility ---
 

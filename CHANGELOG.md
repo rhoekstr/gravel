@@ -30,10 +30,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `SamplingConfig` and `CountyFragilityConfig` is now available in Python. All three reject a wrong
   length, negative or non-finite values, and all-zero weights. Leaving them empty changes nothing.
 - `carry_node_weights` moves per-node weights onto a graph simplified by `simplify_graph`.
+- **Python now exposes analyses that only C++ (or the private `gravel._gravel`) could reach:**
+  - `CountyFragilityConfig.skip_spectral`, and `Snapper` / `SnapResult`, without which `snap_quality`
+    could not be called;
+  - `ensemble_fragility`, `weight_sensitivity`, `tiled_fragility_analysis`, `classify_bridges` with
+    `make_category_filter` and `EdgeCategoryLabels`, `estimate_osm_confidence` /
+    `confidence_from_array`, and `build_analysis_context` / `county_fragility_with_context`;
+  - the config, result and enum types that go with them, including `CountyFragilityWeights`,
+    `RecomputeMode`, `KLevelResult`, `ClosureRiskConfig` and `DegradationReport`.
+- `gravel.hazard_edge_probabilities` turns your own hazard polygons into edge failure probabilities. It
+  is the function that lived at the private path `gravel.datasets._hazard`, which still works.
 - `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
   disconnected.
 
 ### Fixed
+- `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
+  the filter may be any Python function of the edge index.
+- `ensemble_fragility` with `num_runs = 0` and `weight_sensitivity` with fewer than two `grid_points` read
+  invalid memory or returned NaN. They now throw `std::invalid_argument`.
 - **`CountyFragilityConfig.node_weights` was ignored** (C++ only; Python did not expose it). County and
   progressive analyses now sample O-D pairs by it, as documented.
 - `stratified_sample` fell back to uniform sampling when `SamplingConfig.node_weights` had the wrong
@@ -47,7 +61,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `scripts/{benchmark_routing,national_fragility,national_inter_county}.py` called
   `gravel.load_osm_graph*` or `gravel.hazards`. They now use `gravel.datasets.{osm,nfhl}`.
   `national_fragility.py` was the serious one: it caught the error and recorded every county as
-  `load_error` instead of stopping. Example 03 also set `skip_spectral`, which Python does not expose; it
+  `load_error` instead of stopping. Example 03 also set `skip_spectral`, which Python did not expose; it
   now samples betweenness instead. A new test checks that every `gravel` name used in `examples/` and
   `scripts/` exists.
 

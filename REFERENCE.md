@@ -784,6 +784,8 @@ All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 | `od_sample_count` | `uint32_t` | `100` | O-D pairs for route fragility sampling. |
 | `seed` | `uint64_t` | `42` | Random seed. |
 | `weights` | `CountyFragilityWeights` | (see above) | Composite scoring weights. |
+| `node_weights` | `vector<double>` | empty | People per node, for O-D sampling (§17.5). |
+| `skip_spectral` | `bool` | `false` | Skip algebraic connectivity and the Kirchhoff index. Much faster on large areas, but the composite then scores connectivity as worst case (1.0), so compare it only with other runs that skip them. |
 
 ### CountyFragilityResult
 
@@ -1331,6 +1333,9 @@ public:
 
 **Returns:** Invalid `SnapResult` if no edge is within `max_distance_m`.
 
+Python: `gravel.Snapper(graph)` with the same methods, returning `gravel.SnapResult` (check `.valid()`).
+The snapper keeps its graph alive. `snap_batch` output feeds `gravel.snap_quality`.
+
 ---
 
 ## 12. Filter Pipeline
@@ -1863,6 +1868,8 @@ Defined in `gravel/analysis/bridge_classification.h`.
 #### Function
 
 ```cpp
+// Python: gravel.classify_bridges(graph, filter), where filter is the result of
+// gravel.make_category_filter or any function edge_index -> bool.
 BridgeClassification classify_bridges(
     const ArrayGraph& graph,
     const std::function<bool(uint32_t)>& edge_filter);
@@ -3707,7 +3714,7 @@ reuses the shipped `edges_in_polygon`. Two layers:
 
 | Function | Input | Notes |
 |----------|-------|-------|
-| `datasets._hazard.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.BOTH_ENDPOINTS, geometry=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
+| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.BOTH_ENDPOINTS, geometry=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
 | `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None, rule=HazardRule.BOTH_ENDPOINTS, geometry=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
 | `nfhl.fetch(bbox, *, endpoint=ENDPOINT, layer=28, timeout=60, page_size=100)` | `(min_lon, min_lat, max_lon, max_lat)` | Fetches real FEMA NFHL flood polygons (paginated ArcGIS query, stdlib HTTP) → `(GeoDataFrame, Provenance)`, the frame carrying `FLD_ZONE` (EPSG:4326). Needs `[datasets]`. |
 
@@ -4114,7 +4121,7 @@ the old names below no longer exist. Migrate to their `gravel.datasets` replacem
 | `gravel.load_tiger_urban_areas` | `gravel.datasets.tiger.urban_areas` |
 | `gravel.hazards.fetch_nfhl_flood_zones(bbox)` | `gravel.datasets.nfhl.fetch(bbox)[0]` (new `fetch` returns `(gdf, provenance)`) |
 | `gravel.hazards.flood_edge_probabilities` | `gravel.datasets.nfhl.edge_probabilities` |
-| `gravel.hazards.hazard_edge_probabilities` | `gravel.datasets._hazard.hazard_edge_probabilities` |
+| `gravel.hazards.hazard_edge_probabilities` | `gravel.hazard_edge_probabilities` (3.2; `gravel.datasets._hazard.hazard_edge_probabilities` before that, still valid) |
 | `gravel.hazards.nfhl_zone_color` | `gravel.datasets.nfhl.zone_color` |
 | `gravel.hazards.NFHL_EVENT_CLOSURE` / `NFHL_ANNUAL_PROBABILITY` | `gravel.datasets.nfhl.EVENT_CLOSURE` / `.ANNUAL_PROBABILITY` |
 | `gravel.hazards.NFHL_ENDPOINT` / `NFHL_FLOOD_ZONE_LAYER` | `gravel.datasets.nfhl.ENDPOINT` / `.FLOOD_ZONE_LAYER` |

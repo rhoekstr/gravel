@@ -40,6 +40,8 @@ from ._gravel import (  # noqa: E402
     HAS_OPENMP,
     Access,
     AlternateRouteResult,
+    AnalysisContext,
+    AnalysisContextConfig,
     AssignmentConfig,
     BernsteinConfig,
     BetweennessConfig,
@@ -48,13 +50,16 @@ from ._gravel import (  # noqa: E402
     BlockedCHQuery,
     BorderEdgeResult,
     BorderEdgeSummary,
+    BridgeClassification,
     BridgeResult,
+    BridgeType,
     # --- Cascading failure (Motter-Lai, experimental topological stress test) ---
     CascadeAlphaPoint,
     CascadeFragilityConfig,
     CascadeFragilityResult,
     CHBuildConfig,
     CHQuery,
+    ClosureRiskConfig,
     ClosureRiskData,
     # --- Closure risk ---
     ClosureRiskTier,
@@ -65,12 +70,16 @@ from ._gravel import (  # noqa: E402
     # --- County fragility ---
     CountyFragilityConfig,
     CountyFragilityResult,
+    CountyFragilityWeights,
     Coverage,
     DatasetInfo,
     DatasetKind,
+    DegradationReport,
     DijkstraResult,
     Domain,
     EdgeBridgeInfo,
+    EdgeCategoryLabels,
+    EdgeConfidence,
     # --- Fragility ---
     EdgeFragility,
     EdgeFragilityConfig,
@@ -80,6 +89,7 @@ from ._gravel import (  # noqa: E402
     EdgeSampler,
     # --- Elevation ---
     ElevationData,
+    EnsembleConfig,
     Feature,
     FilterConfig,
     FilteredFragilityResult,
@@ -98,6 +108,7 @@ from ._gravel import (  # noqa: E402
     InterRegionLevel,
     InterRegionPairResult,
     KirchhoffConfig,
+    KLevelResult,
     # --- Landmarks ---
     LandmarkData,
     LocationFragilityConfig,
@@ -108,6 +119,7 @@ from ._gravel import (  # noqa: E402
     # --- Progressive elimination fragility ---
     ProgressiveFragilityConfig,
     ProgressiveFragilityResult,
+    RecomputeMode,
     ReducedGraph,
     # --- Reduced graph (region-aware graph reduction) ---
     ReducedGraphConfig,
@@ -131,8 +143,11 @@ from ._gravel import (  # noqa: E402
     # --- Graph simplification ---
     SimplificationConfig,
     SimplificationResult,
+    Snapper,
     # --- Snapping ---
     SnapQualityReport,
+    SnapResult,
+    StageReport,
     # --- Stochastic fragility ---
     StochasticFragilityConfig,
     StochasticFragilityResult,
@@ -140,9 +155,15 @@ from ._gravel import (  # noqa: E402
     # --- Network analysis ---
     SubgraphResult,
     Temporal,
+    TileConfig,
+    TiledFragilityResult,
+    TileResult,
+    UncertaintyResult,
     # --- Validation ---
     ValidationReport,
     ViaPathConfig,
+    WeightSensitivityConfig,
+    WeightSensitivityResult,
     algebraic_connectivity,
     assign_nodes_to_regions,
     batch_fragility,
@@ -150,6 +171,7 @@ from ._gravel import (  # noqa: E402
     boundary_nodes,
     # --- Routing ---
     bridge_edge_info,
+    build_analysis_context,
     # --- CH construction ---
     build_ch,
     build_ch_with_config,
@@ -158,10 +180,13 @@ from ._gravel import (  # noqa: E402
     carry_node_weights,
     cascade_fragility,
     cascade_vs_alpha,
+    classify_bridges,
     classify_closure_risk,
     coarsen_graph,
     condense_parallel_edges,
+    confidence_from_array,
     county_fragility_index,
+    county_fragility_with_context,
     dataset_catalog,
     dijkstra,
     dijkstra_pair,
@@ -169,6 +194,8 @@ from ._gravel import (  # noqa: E402
     edge_fragility,
     edges_in_polygon,
     elevation_from_array,
+    ensemble_fragility,
+    estimate_osm_confidence,
     extract_subgraph,
     filtered_route_fragility,
     find_alternative_routes,
@@ -181,6 +208,7 @@ from ._gravel import (  # noqa: E402
     load_srtm_elevation,
     location_fragility,
     location_fragility_to_geojson,
+    make_category_filter,
     # --- Graph construction ---
     make_grid_graph,
     make_random_graph,
@@ -204,9 +232,11 @@ from ._gravel import (  # noqa: E402
     stochastic_fragility,
     stratified_sample,
     summarize_border_edges,
+    tiled_fragility_analysis,
     validate,
     validate_fragility,
     validate_shortcut_interaction,
+    weight_sensitivity,
     write_fragility_jsonl,
 )
 
@@ -251,6 +281,7 @@ from . import (  # noqa: E402
     interop,
     viz,
 )
+from .datasets._hazard import hazard_edge_probabilities  # noqa: E402
 
 __version__ = "3.1.0"
 
@@ -262,35 +293,46 @@ __all__ = [
     "build_ch", "build_ch_with_config", "CHBuildConfig",
     "make_grid_graph", "make_random_graph", "make_tree_with_bridges",
     "dijkstra_pair", "dijkstra", "DijkstraResult", "reconstruct_path",
+    "outgoing_edges",
     # Validation
     "ValidationReport", "validate",
     # Fragility
     "EdgeFragility", "EdgeFragilityConfig", "EdgeFragilityResult", "edge_fragility",
     "EdgeBridgeInfo", "bridge_edge_info",
     "FragilityResult", "AlternateRouteResult",
-    "ShortcutIndex", "route_fragility", "batch_fragility",
+    "ShortcutIndex", "BlockedCHQuery", "route_fragility", "batch_fragility",
     "find_alternative_routes", "hershberger_suri", "bernstein_approx",
     "ViaPathConfig", "BernsteinConfig",
     "FilterConfig", "FilteredFragilityResult", "filtered_route_fragility",
     "FragilityValidationReport", "validate_fragility", "validate_shortcut_interaction",
     # Graph simplification + edge geometry
     "SimplificationConfig", "SimplificationResult", "simplify_graph", "EdgeGeometry",
+    "DegradationReport", "StageReport",
     "condense_parallel_edges", "ParallelWeightPolicy", "carry_node_weights",
     # Network analysis
     "SubgraphResult", "extract_subgraph",
     "algebraic_connectivity", "BetweennessConfig", "BetweennessResult", "edge_betweenness",
     "capacity_weighted_importance",
     "KirchhoffConfig", "kirchhoff_index", "natural_connectivity", "BridgeResult",
+    "BridgeType", "BridgeClassification", "classify_bridges",
+    "EdgeCategoryLabels", "make_category_filter",
     # County fragility
     "CountyFragilityConfig", "CountyFragilityResult", "county_fragility_index",
+    "CountyFragilityWeights", "AnalysisContextConfig", "AnalysisContext",
+    "build_analysis_context", "county_fragility_with_context",
+    # Robustness of county scores
+    "EnsembleConfig", "UncertaintyResult", "ensemble_fragility",
+    "WeightSensitivityConfig", "WeightSensitivityResult", "weight_sensitivity",
     # Location fragility
     "SelectionStrategy", "LocationFragilityConfig", "LocationKLevel",
     "LocationFragilityResult", "location_fragility",
+    "TileConfig", "TileResult", "TiledFragilityResult", "tiled_fragility_analysis",
     # Progressive fragility
     "ProgressiveFragilityConfig", "ProgressiveFragilityResult", "progressive_fragility",
+    "KLevelResult", "RecomputeMode",
     # Scenario fragility
     "ScenarioConfig", "ScenarioResult", "scenario_fragility", "edges_in_polygon",
-    "HazardRule",
+    "HazardRule", "hazard_edge_probabilities",
     # Stochastic fragility
     "StochasticFragilityConfig", "StochasticFragilityResult", "StochasticTarget",
     "stochastic_fragility",
@@ -316,13 +358,15 @@ __all__ = [
     # Landmarks + sampling
     "LandmarkData", "precompute_landmarks", "SamplingConfig", "stratified_sample",
     # Snap
-    "SnapQualityReport", "snap_quality",
+    "Snapper", "SnapResult", "SnapQualityReport", "snap_quality",
     # Elevation
     "ElevationData", "elevation_from_array", "load_srtm_elevation",
     "save_elevation", "load_elevation",
     # Closure risk
-    "ClosureRiskTier", "ClosureRiskData", "classify_closure_risk",
+    "ClosureRiskTier", "ClosureRiskConfig", "ClosureRiskData", "classify_closure_risk",
     "seasonal_weight_multipliers",
+    # Edge confidence
+    "EdgeConfidence", "estimate_osm_confidence", "confidence_from_array",
     # Export / interop / viz
     "HAS_ARROW", "route_to_geojson", "location_fragility_to_geojson",
     "write_fragility_jsonl", "interop", "viz", "datasets",
