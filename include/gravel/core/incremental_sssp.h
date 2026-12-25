@@ -66,8 +66,11 @@ public:
                     const std::unordered_set<uint64_t>& blocked,
                     const std::vector<std::vector<Weight>>& dist_full);
 
-    /// Restore one edge. Updates dist in place with bounded propagation.
-    /// The edge must have been in the blocked set at construction.
+    /// Reopen the road between u and v. Updates dist in place with bounded propagation.
+    /// The edge must have been in the blocked set at construction. Blocking closes every edge between
+    /// the two nodes, in both directions; this reopens exactly those, at the weights they have in the
+    /// graph, so a one-way road stays one-way.
+    /// @param w  Unused, kept for source compatibility.
     void restore_edge(uint32_t u, uint32_t v, Weight w);
 
     /// Current distance from sources[src_idx] to target.
@@ -106,7 +109,7 @@ private:
     static void propagate(const LocalGraph& g,
                           const std::unordered_set<uint64_t>& blocked,
                           std::vector<Weight>& dist,
-                          uint32_t u, uint32_t v, Weight w);
+                          uint32_t u, uint32_t v);
 };
 
 }  // namespace gravel

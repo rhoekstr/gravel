@@ -4,6 +4,7 @@
 #include "gravel/fragility/inter_region_fragility.h"
 #include "gravel/geo/region_assignment.h"
 #include "gravel/geo/border_edges.h"
+#include "gravel/ch/ch_query.h"
 #include "gravel/ch/contraction.h"
 #include <utility>
 #include <vector>
@@ -199,4 +200,36 @@ TEST_CASE("Inter-region fragility: skips non-adjacent pairs", "[inter_region]") 
     auto result = inter_region_fragility(reduced, cfg);
 
     REQUIRE(result.pairs.size() == 0);  // no adjacent pairs (no border edges)
+}
+
+TEST_CASE("Inter-region: one-way roads keep a different time in each direction", "[inter_region]") {
+    // As the two-region graph, but leaving A's hub (0 -> 1) takes 100 and returning (1 -> 0) takes 10,
+    // and B's hub can only be reached (2 -> 3) in 5 and left (3 -> 2) in 60.
+    std::vector<Coord> coords = {{35.25, -83.75}, {35.25, -83.60}, {35.25, -83.40}, {35.25, -83.25}};
+    std::vector<Edge> edges = {{0, 1, 100}, {1, 0, 10}, {1, 2, 20}, {2, 1, 20}, {2, 3, 5}, {3, 2, 60}};
+    ArrayGraph g(4, std::move(edges));
+    ArrayGraph graph(g.raw_offsets(), g.raw_targets(), g.raw_weights(), std::move(coords));
+    auto assignment = assign_nodes_to_regions(graph, two_regions_geo());
+    auto border = summarize_border_edges(graph, assignment);
+    auto ch = build_ch(graph);
+    ReducedGraphConfig cfg;
+    cfg.method = ReducedGraphConfig::Centrality::PROVIDED;
+    cfg.precomputed_centrals = {0, 3};
+    auto reduced = build_reduced_geography_graph(graph, ch, assignment, border, cfg);
+
+    auto reduced_ch = build_ch(*reduced.graph);
+    CHQuery q(reduced_ch);
+    const NodeID a = reduced.central_of["A"], b = reduced.central_of["B"];
+    REQUIRE(q.distance(a, b) == 125);
+    REQUIRE(q.distance(b, a) == 90);
+
+    // The two entries of the border road close as one, and it stays shut until both have reopened.
+    InterRegionFragilityConfig fcfg;
+    fcfg.k_max = 2;
+    fcfg.monte_carlo_runs = 5;
+    auto p = inter_region_fragility(reduced, fcfg).pairs.at(0);
+    REQUIRE(p.baseline_seconds == (p.source_region == "A" ? 125 : 90));
+    REQUIRE(p.curve[0].disconnected_frac == 1.0);
+    REQUIRE(p.curve[1].disconnected_frac == 1.0);
+    REQUIRE(p.curve[2].mean_seconds == p.baseline_seconds);
 }

@@ -5,7 +5,8 @@
 /// structure:
 ///   - One "central" node per region (selected by centrality method)
 ///   - All "border" nodes (nodes with edges extending to a different region)
-///   - Intra-region edges: central → each border node, weighted by CH distance
+///   - Intra-region edges: central → border node and border node → central, each weighted by its own
+///     CH distance
 ///   - Inter-region edges: original border-crossing edges, preserved
 ///
 /// The reduced graph has 10-1000x fewer nodes than the original, making

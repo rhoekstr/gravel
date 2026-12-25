@@ -3173,7 +3173,8 @@ IncrementalSSSP engine(lg, sources, blocked);
 // Initial state: all edges blocked, full Dijkstra computed
 Weight d = engine.dist(src_idx, target);
 
-// Restore edges one at a time (reverse of removal order)
+// Restore edges one at a time (reverse of removal order). Reopens every edge between u and v, in the
+// directions and at the weights the graph has; the weight argument is unused.
 engine.restore_edge(u, v, weight);
 
 // Distances updated incrementally — propagation stops when no improvement
@@ -3358,7 +3359,7 @@ xwalk.counties_in_cbsa("11700");      // ["37021", "37087", "37089", "37115"]
 Reduces a partitioned graph into a compact representation preserving inter-regional structure:
 - One **central node** per region (selected by geometric centroid, degree, or caller-provided)
 - All **border nodes** (nodes with edges crossing region boundaries)
-- **Intra-region edges**: central → each border node, weighted by precomputed CH distance on the original graph
+- **Intra-region edges**: central → each border node and back, each direction weighted by its own CH distance on the original graph
 - **Inter-region edges**: original border-crossing edges, preserved unchanged
 
 The reduced graph has 10–1000× fewer nodes than the original, making inter-regional analysis fast even at national scale.
