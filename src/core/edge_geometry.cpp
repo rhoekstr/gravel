@@ -1,6 +1,9 @@
 #include "gravel/core/edge_geometry.h"
 
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -23,13 +26,26 @@ double perp_distance(const Coord& p, const Coord& a, const Coord& b) {
     return std::sqrt(ex * ex + ey * ey);
 }
 
-// Douglas-Peucker: keep endpoints and any vertex farther than `tol` from the running chord.
-std::vector<Coord> douglas_peucker(const std::span<const Coord>& pts, double tol) {
+// Douglas-Peucker: indices of the endpoints and of any vertex farther than `tol` from the running
+// chord. With `elevated` flags (one per point, or none), points where the flag changes are kept too.
+std::vector<size_t> douglas_peucker(std::span<const Coord> pts, std::span<const uint8_t> elevated,
+                                    double tol) {
     const size_t n = pts.size();
-    if (n <= 2) return {pts.begin(), pts.end()};
+    if (n == 0) return {};
     std::vector<char> keep(n, 0);
     keep[0] = keep[n - 1] = 1;
-    std::vector<std::pair<size_t, size_t>> stack{{0, n - 1}};
+    std::vector<std::pair<size_t, size_t>> stack;
+    size_t start = 0;
+    if (!elevated.empty()) {
+        for (size_t i = 1; i + 1 < n; ++i) {
+            if ((elevated[i] != 0) != (elevated[i - 1] != 0)) {
+                keep[i] = 1;
+                stack.push_back({start, i});
+                start = i;
+            }
+        }
+    }
+    stack.push_back({start, n - 1});
     while (!stack.empty()) {
         auto [lo, hi] = stack.back();
         stack.pop_back();
@@ -48,9 +64,9 @@ std::vector<Coord> douglas_peucker(const std::span<const Coord>& pts, double tol
             stack.push_back({idx, hi});
         }
     }
-    std::vector<Coord> out;
+    std::vector<size_t> out;
     for (size_t i = 0; i < n; ++i) {
-        if (keep[i]) out.push_back(pts[i]);
+        if (keep[i]) out.push_back(i);
     }
     return out;
 }
@@ -64,8 +80,15 @@ EdgeGeometry simplify_edge_geometry(const EdgeGeometry& geometry, double toleran
     out.offsets.reserve(e_count + 1);
     out.offsets.push_back(0);
     for (uint32_t e = 0; e < e_count; ++e) {
-        std::vector<Coord> simp = douglas_peucker(geometry.points_for(e), tolerance);
-        for (const Coord& c : simp) out.points.push_back(c);
+        const auto pts = geometry.points_for(e);
+        std::span<const uint8_t> elevated;
+        if (!geometry.elevated.empty()) {
+            elevated = {geometry.elevated.data() + geometry.offsets[e], pts.size()};
+        }
+        for (const size_t i : douglas_peucker(pts, elevated, tolerance)) {
+            out.points.push_back(pts[i]);
+            if (!elevated.empty()) out.elevated.push_back(elevated[i]);
+        }
         out.offsets.push_back(static_cast<uint32_t>(out.points.size()));
     }
     return out;

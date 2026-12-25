@@ -3,9 +3,12 @@
 #include "gravel/analysis/scenario_fragility.h"
 #include "gravel/ch/contraction.h"
 #include "gravel/ch/shortcut_index.h"
+#include "gravel/core/edge_geometry.h"
 #include "gravel/core/geo_math.h"
+#include "gravel/simplify/simplify.h"
 
 #include <cmath>
+#include <cstdint>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -180,9 +183,96 @@ TEST_CASE("Scenario fragility: hazard_rule and edge_geometry reach the footprint
     cfg.hazard_rule = ScenarioConfig{}.hazard_rule;  // the default, INTERSECTS
     CHECK(scenario_fragility(g, ch, idx, cfg).edges_blocked == 10);  // 5 roads, both directions
 
+    cfg.elevated.assign(g.edge_count(), 1);  // every road is a bridge
+    CHECK(scenario_fragility(g, ch, idx, cfg).edges_blocked == 0);
+    cfg.elevated.clear();
+
     cfg.edge_geometry.offsets = {0};  // empty geometry = straight segments
     CHECK(scenario_fragility(g, ch, idx, cfg).edges_blocked == 10);
     cfg.edge_geometry.offsets = {0, 2};
     cfg.edge_geometry.points = {{0, 0}, {0, 1}};
     CHECK_THROWS_AS(scenario_fragility(g, ch, idx, cfg), std::invalid_argument);
+}
+
+TEST_CASE("Elevated roads: a flagged edge is never in the zone", "[hazard][elevated]") {
+    // Both roads cross the strip; the second is a bridge. CSR order: 0->1 | 1->0 | 2->3 | 3->2
+    const auto g = road_graph({{0, 0}, {0, 10}, {1, 0}, {1, 10}}, {{0, 1}, {2, 3}});
+    const std::vector<uint8_t> bridge{0, 0, 1, 1};
+    const Polygon strip = box(-5, 4.9, 5, 5.1), all = box(-5, -5, 5, 15);
+    using Edges = std::vector<std::pair<NodeID, NodeID>>;
+    using V = std::vector<double>;
+    for (const auto& [zone, rule] : {std::pair{strip, HazardRule::INTERSECTS},
+                                     std::pair{all, HazardRule::BOTH_ENDPOINTS}}) {
+        CHECK(edges_in_polygon(g, zone, rule).size() == 4);
+        CHECK(edges_in_polygon(g, zone, rule, nullptr, bridge) == Edges{{0, 1}, {1, 0}});
+        CHECK(hazard_edge_probabilities(g, {{zone, 0.8}}, 0.1, rule, nullptr, bridge) ==
+              V{0.8, 0.8, 0.1, 0.1});
+    }
+    const std::vector<uint8_t> wrong{1, 0, 1};
+    CHECK_THROWS_AS(edges_in_polygon(g, strip, HazardRule::INTERSECTS, nullptr, wrong),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(
+        hazard_edge_probabilities(g, {{strip, 1.0}}, 0.0, HazardRule::BOTH_ENDPOINTS, nullptr, wrong),
+        std::invalid_argument);
+}
+
+TEST_CASE("Elevated roads: only the bridge part of a merged edge stays open", "[hazard][elevated]") {
+    // 0 -- 1 == 2 -- 3 -- 4 along lat 0, where 1 == 2 is a bridge. Spurs at 0 and 4 make them
+    // junctions, and 0 -- 5 is dropped by the filter so the flags have to be remapped.
+    const std::vector<Coord> coords{{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}, {9, 0},
+                                    {1, 0}, {-1, 0}, {1, 4}, {-1, 4}};
+    const auto g = road_graph(coords, {{0, 5}, {0, 1}, {1, 2}, {2, 3}, {3, 4},
+                                       {0, 6}, {0, 7}, {4, 8}, {4, 9}});
+    std::vector<uint8_t> bridge;
+    std::vector<bool> keep;
+    for (NodeID u = 0; u < g.node_count(); ++u)
+        for (NodeID v : g.outgoing_targets(u)) {
+            bridge.push_back((u == 1 && v == 2) || (u == 2 && v == 1));
+            keep.push_back(u != 5 && v != 5);
+        }
+
+    SimplificationConfig cfg;
+    cfg.estimate_degradation = false;
+    cfg.preserve_bridges = false;  // graph-theory bridges: let the chain collapse
+    cfg.edge_filter = [&](uint32_t e) { return static_cast<bool>(keep[e]); };
+    cfg.elevated_edges = bridge;
+    const auto s = simplify_graph(g, nullptr, nullptr, cfg);
+    const EdgeGeometry& geom = s.edge_geometry;
+    REQUIRE(s.graph->edge_count() == 10);
+    REQUIRE(geom.elevated.size() == geom.points.size());
+
+    const auto hits = [&](const Polygon& p, HazardRule rule = HazardRule::INTERSECTS) {
+        return edges_in_polygon(*s.graph, p, rule, &geom, geom.elevated).size();
+    };
+    CHECK(edges_in_polygon(*s.graph, box(-0.5, 1.4, 0.5, 1.6), HazardRule::INTERSECTS, &geom)
+              .size() == 2);
+    CHECK(hits(box(-0.5, 1.4, 0.5, 1.6)) == 0);  // under the bridge
+    CHECK(hits(box(-0.5, 0.4, 0.5, 0.6)) == 2);  // road before it, both directions
+    CHECK(hits(box(-0.5, 2.4, 0.5, 2.6)) == 2);  // road after it: flags reverse with the edge
+    CHECK(hits(box(-0.5, 1.4, 0.5, 2.6)) == 2);  // a zone that covers both
+    CHECK(hits(box(-0.5, 0.9, 0.5, 1.1)) == 2);  // the approach where the bridge starts
+    CHECK(hits(box(-0.5, -0.5, 0.5, 4.5), HazardRule::BOTH_ENDPOINTS) == 2);  // not all elevated
+
+    // Thinning the shape for drawing keeps the points where the bridge starts and ends.
+    const auto thin = simplify_edge_geometry(geom, 1.0);
+    CHECK(thin.points.size() < geom.points.size());
+    REQUIRE(thin.elevated.size() == thin.points.size());
+    CHECK(edges_in_polygon(*s.graph, box(-0.5, 1.4, 0.5, 1.6), HazardRule::INTERSECTS, &thin,
+                           thin.elevated).empty());
+    CHECK(edges_in_polygon(*s.graph, box(-0.5, 2.4, 0.5, 2.6), HazardRule::INTERSECTS, &thin,
+                           thin.elevated).size() == 2);
+
+    // Settings that cannot carry the flags are refused instead of dropping them.
+    const auto refuses = [&](auto change) {
+        SimplificationConfig bad = cfg;
+        change(bad);
+        CHECK_THROWS_AS(simplify_graph(g, nullptr, nullptr, bad), std::invalid_argument);
+    };
+    refuses([](auto& c) { c.elevated_edges.pop_back(); });
+    refuses([](auto& c) { c.emit_geometry = false; });
+    refuses([](auto& c) { c.contract_degree2 = false; });
+    const auto ch = build_ch(g);
+    SimplificationConfig pruned = cfg;
+    pruned.ch_level_keep_fraction = 0.5;
+    CHECK_THROWS_AS(simplify_graph(g, &ch, nullptr, pruned), std::invalid_argument);
 }

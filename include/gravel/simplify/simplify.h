@@ -45,6 +45,7 @@
 #include "gravel/ch/shortcut_index.h"
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -129,6 +130,14 @@ struct SimplificationConfig {
     /// pipeline; if CH-level pruning also runs the geometry is left empty (it
     /// would misalign with the pruned edge set).
     bool emit_geometry = true;
+
+    /// Optional: one flag per edge of the ORIGINAL graph (CSR order), nonzero where the edge is an
+    /// elevated road (a road bridge or viaduct). Carried through filtering and degree-2 contraction
+    /// into `SimplificationResult::edge_geometry.elevated`, so hazard overlays can keep the bridge
+    /// part of a merged road open and still close the rest. Empty = not tracked. Needs
+    /// `emit_geometry`, `contract_degree2`, node coordinates and no CH-level pruning;
+    /// `simplify_graph` throws `std::invalid_argument` otherwise.
+    std::vector<uint8_t> elevated_edges;
 };
 
 /// Result of graph simplification.
@@ -177,11 +186,15 @@ SimplificationResult simplify_graph(
 /// @param emit_geometry         When true (default), populate `SimplificationResult::edge_geometry`
 ///                              with each edge's coordinate chain (real shape for merged
 ///                              edges, 2-point for kept edges). Auto-skipped without coordinates.
+/// @param elevated_edges        Optional flag per edge of @p graph (see
+///                              `SimplificationConfig::elevated_edges`), recorded in the emitted
+///                              geometry. @throws std::invalid_argument on a size mismatch.
 SimplificationResult contract_degree2(
     const ArrayGraph& graph,
     const std::unordered_set<NodeID>& bridge_endpoints = {},
     const std::unordered_set<NodeID>& boundary_protection = {},
-    bool emit_geometry = true);
+    bool emit_geometry = true,
+    std::span<const uint8_t> elevated_edges = {});
 
 /// CH-level pruning. Requires pre-built CH.
 SimplificationResult prune_by_ch_level(
