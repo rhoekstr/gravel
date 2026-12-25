@@ -29,6 +29,28 @@ from gravel import viz
 from gravel.datasets import nfhl
 
 
+def road_ids(graph) -> np.ndarray:
+    """One id per road: the two directions of a road share it, parallel roads do not."""
+    import pandas as pd
+
+    source, target, weight = graph.to_coo()
+    edges = pd.DataFrame({
+        "a": np.minimum(source, target), "b": np.maximum(source, target),
+        "seconds": np.round(weight, 3), "forward": source < target,
+    })
+    # Pair equally long directions first, then whatever is left between the same two junctions.
+    road = pd.Series(-1, index=edges.index)
+    for keys in (["a", "b", "seconds"], ["a", "b"]):
+        left = edges[road < 0]
+        nth = left.groupby([*keys, "forward"]).cumcount()
+        groups = left.assign(nth=nth).groupby([*keys, "nth"])
+        paired = groups["forward"].transform("nunique") == 2
+        road[left.index[paired]] = groups.ngroup()[paired] + road.max() + 1
+    single = road < 0
+    road[single] = np.arange(single.sum()) + road.max() + 1
+    return np.unique(road, return_inverse=True)[1]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Flood-weighted road-fragility dashboard")
     ap.add_argument("roads", nargs="?", default="asheville.osm")
@@ -37,6 +59,7 @@ def main() -> None:
     ap.add_argument("--debris", type=float, default=0.0,
                     help="closure probability for roads outside the flood zones (default 0)")
     ap.add_argument("--stages", type=int, default=50, help="animation steps (default 50)")
+    ap.add_argument("--seed", type=int, default=1, help="random seed (default 1)")
     ap.add_argument("--limit", type=int, help="close at most this many roads")
     ap.add_argument("--title", default="Asheville — flood-weighted road fragility (FEMA NFHL)")
     args = ap.parse_args()
@@ -65,16 +88,22 @@ def main() -> None:
     flood["FLD_ZONE"] = nfhl.zone_codes(flood)  # name 500-year areas, so the map colors them
     print(f"FEMA NFHL zones: {len(flood)}  ({flood['FLD_ZONE'].value_counts().to_dict()})")
 
-    # 3. Per-edge closure probability (from the full-detail polygons), then a stochastic
-    #    removal order with the most exposed roads first.
+    # 3. Closure probability (from the full-detail polygons), then a stochastic removal order with
+    #    the most exposed roads first. A flooded road closes both ways, so the draw is per road.
     probs = nfhl.edge_probabilities(sg, flood, baseline=args.debris)
     in_zone = nfhl.edge_probabilities(sg, flood) > 0
-    failure_round = viz.failure_sequence_from_probabilities(
-        probs, seed=1, limit=args.limit, stages=args.stages
+    road = road_ids(sg)
+    road_probs = np.zeros(road.max() + 1)
+    np.maximum.at(road_probs, road, probs)
+    road_in_zone = np.zeros(len(road_probs), dtype=bool)
+    np.logical_or.at(road_in_zone, road, in_zone)
+    road_round = viz.failure_sequence_from_probabilities(
+        road_probs, seed=args.seed, limit=args.limit, stages=args.stages
     )
-    closed = ~np.isnan(failure_round)
-    print(f"closed: {(closed & in_zone).sum()} of {in_zone.sum()} edges in flood zones, "
-          f"{(closed & ~in_zone).sum()} of {(~in_zone).sum()} elsewhere")
+    failure_round = road_round[road]
+    closed = ~np.isnan(road_round)
+    print(f"roads closed: {(closed & road_in_zone).sum()} of {road_in_zone.sum()} in flood zones, "
+          f"{(closed & ~road_in_zone).sum()} of {(~road_in_zone).sum()} elsewhere")
     severed = viz.connectivity_curve(sg, failure_round)
     print(f"trips severed: {severed[0]:.1%} before the storm, {severed[-1]:.1%} at the end")
 
