@@ -18,7 +18,7 @@ Quick start::
     result = q.route(0, 9999)
     print(f"Distance: {result.distance}, Path length: {len(result.path)}")
 
-    # Location fragility (Dijkstra + IncrementalSSSP, ~2s on real data)
+    # Location fragility (Dijkstra + IncrementalSSSP)
     cfg = gravel.LocationFragilityConfig()
     cfg.center = gravel.Coord(35.398, -83.218)
     cfg.radius_meters = 80467  # 50 miles

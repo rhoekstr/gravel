@@ -173,7 +173,7 @@ is a build error.** See DD-7 for what this means in practice.
 ```
 OSM PBF ──▶ ArrayGraph ──▶ CH ──┬──▶ route queries (microseconds)
                                 │
-                                ├──▶ location_fragility  (~2s on 200K nodes)
+                                ├──▶ location_fragility  (~0.13 s on 200K nodes)
                                 │
                                 ├──▶ county_fragility    (composite index)
                                 │
@@ -240,8 +240,8 @@ County boundaries ──▶ RegionAssignment ──┬──▶ border_edges
 
 | Target | Scale | Measured |
 |--------|-------|----------|
-| CH build | 200K nodes | ~0.7s (M1 Mac, release) |
-| Location fragility | 200K nodes, MC=20 | ~2.1s |
+| CH build | 200K nodes | ~0.7s (M4 Mac, release) |
+| Location fragility | 200K nodes, 60 MC runs | ~0.13s |
 | County fragility | 200K nodes, 20 OD pairs | ~0.7s |
 | National pipeline | 3,221 US counties, 60 MC runs | about 2.5 hours |
 | Inter-county pipeline | 8,551 adjacent pairs | about 7 hours |

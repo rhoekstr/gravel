@@ -1020,9 +1020,9 @@ cfg.isolation_weights = gravel.IsolationWeights(disconnection=1, distance_inflat
 
 ### Performance
 
-| Graph Size | Time (MC x20) | Notes |
-|------------|---------------|-------|
-| Swain County (200K nodes) | ~2s | Simplified to 14K nodes internally |
+| Graph Size | Time (60 runs) | Notes |
+|------------|----------------|-------|
+| Swain County (200K nodes) | 0.13 s | Simplified to 14K nodes internally |
 | 7x7 grid (49 nodes) | <1ms | No simplification needed |
 
 ---

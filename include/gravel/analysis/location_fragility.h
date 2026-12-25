@@ -15,7 +15,7 @@
 /// - GREEDY_BETWEENNESS: remove highest-betweenness SP edges first
 /// - GREEDY_FRAGILITY: remove edge causing worst isolation per step
 ///
-/// Performance: ~5s per MC trial on 200K-node real-world graphs.
+/// Performance: about 0.13 s for 60 Monte Carlo runs on a 200K-node county (10 threads).
 
 #pragma once
 #include "gravel/core/array_graph.h"
