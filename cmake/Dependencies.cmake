@@ -72,7 +72,7 @@ endif()
 # find_package(Eigen3) resolve fully offline for both our code AND the FetchContent'd
 # Spectra (which does its own find_package(Eigen3) and exports a target linking it). See
 # third_party/eigen/VENDORING.md.
-set(Eigen3_DIR "${CMAKE_SOURCE_DIR}/third_party/eigen/cmake" CACHE PATH "Vendored Eigen3 config" FORCE)
+set(Eigen3_DIR "${PROJECT_SOURCE_DIR}/third_party/eigen/cmake" CACHE PATH "Vendored Eigen3 config" FORCE)
 find_package(Eigen3 3.4 REQUIRED NO_MODULE)
 
 # Spectra 1.0 — header-only Lanczos eigenvalue solver (depends on Eigen).

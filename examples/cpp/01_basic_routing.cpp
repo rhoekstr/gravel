@@ -1,7 +1,6 @@
 // Basic routing example — build a graph, compute CH, query distances.
 //
-// Build: g++ -std=c++20 -I../../include 01_basic_routing.cpp \
-//            -L../../build -lgravel-core -lgravel-ch -o basic_routing
+// Build: see CMakeLists.txt in this folder.
 
 #include <gravel/core/array_graph.h>
 #include <gravel/validation/synthetic_graphs.h>

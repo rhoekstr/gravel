@@ -19,10 +19,10 @@ int cmd_simplify(int argc, char* argv[]);
 int cmd_progressive_fragility(int argc, char* argv[]);
 
 static void print_usage() {
-    std::cerr << "gravel v1.0 — Graph Routing and Vulnerability Analysis Library\n\n"
+    std::cerr << "gravel " GRAVEL_VERSION " — Graph Routing and Vulnerability Analysis Library\n\n"
               << "Usage: gravel <command> [options]\n\n"
               << "Preprocessing:\n"
-              << "  build-graph         Convert CSV/OSM to .gravel.meta\n"
+              << "  build-graph         Convert CSV to .gravel.meta\n"
               << "  build-ch            Build contraction hierarchy (.gravel.ch)\n\n"
               << "Routing:\n"
               << "  route               Query single shortest path\n"

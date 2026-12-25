@@ -2,10 +2,8 @@
 /// Loads a multi-state OSM extract, builds CH, runs simplification pipeline,
 /// and reports size reduction + degradation metrics.
 ///
-/// Build: g++ -std=c++20 -O2 -I include -I build/_deps/*/include \
-///        -DGRAVEL_HAS_OSMIUM scripts/test_appalachia.cpp \
-///        -L build -lgravel -lz -llz4 -o build/test_appalachia
-/// Run:   build/test_appalachia <path.osm.pbf>
+/// Build: see CMakeLists.txt in this folder.
+/// Run:   build-examples/simplify_region <path.osm.pbf>
 
 #include "gravel/datasets/osm_graph.h"
 #include "gravel/ch/contraction.h"

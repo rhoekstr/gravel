@@ -18,3 +18,4 @@ add_executable(gravel-cli
 target_include_directories(gravel-cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(gravel-cli PRIVATE gravel)
 set_target_properties(gravel-cli PROPERTIES OUTPUT_NAME "gravel")
+target_compile_definitions(gravel-cli PRIVATE GRAVEL_VERSION="${PROJECT_VERSION}")
