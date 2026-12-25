@@ -17,6 +17,9 @@ Nothing changes unless you use the new options.
 - **Simplified graphs remember their bridges.** Set `SimplificationConfig.elevated_edges` and the result carries
   `edge_geometry.elevated`, so a merged road that is part bridge still floods along the rest of it.
 
+### Documentation
+- The Asheville flood example closes every road the flood touches and keeps bridges open. `--flood-bridges` closes them too.
+
 ## [4.0.0] — 2026-12-25
 
 ### Changed (breaking)
