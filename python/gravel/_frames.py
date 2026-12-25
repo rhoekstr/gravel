@@ -116,6 +116,7 @@ def _progressive_to_frame(self) -> pd.DataFrame:
 _COUNTY_FIELDS = (
     "composite_index", "algebraic_connectivity", "kirchhoff_index_value",
     "fragility_p25", "fragility_p50", "fragility_p75", "fragility_p90", "fragility_p99",
+    "no_detour_fraction", "dead_end_fraction",
     "entry_point_count", "subgraph_nodes", "subgraph_edges",
 )
 

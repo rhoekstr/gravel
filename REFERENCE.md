@@ -773,7 +773,8 @@ composite_index = bridge_weight * normalized_bridge_density
                 + fragility_weight * mean over routes of (1 - 1 / (1 + bottleneck_ratio))
 ```
 
-A route scores 0.5 if any single road on it can close at no cost, and 1 if one closure severs it.
+A route scores 0.5 if any single road on it can close at no cost, and 1 if one closure severs it. Dead-end
+stretches at its ends are set aside (§17.1).
 
 All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 
@@ -800,6 +801,8 @@ All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 | `kirchhoff_index_value` | `double` | Kirchhoff index of the subgraph. |
 | `accessibility` | `AccessibilityResult` | External accessibility analysis. |
 | `sampled_fragilities` | `vector<FragilityResult>` | Worst single closure for each sampled O-D pair: `primary_path` holds the two endpoints, and the one `edge_fragilities` entry names the road and its detour. |
+| `no_detour_fraction` | `double` | Share of sampled routes that one closure severs, dead-end access aside. |
+| `dead_end_fraction` | `double` | Share of sampled routes that start or end on a dead-end stretch. |
 | `subgraph_nodes` | `uint32_t` | Node count of the extracted subgraph. |
 | `subgraph_edges` | `uint32_t` | Edge count of the extracted subgraph. |
 | `entry_point_count` | `uint32_t` | Number of entry/exit points to the subgraph. |
@@ -1740,7 +1743,16 @@ For each route, every road on it is closed in turn (one at a time, with any `blo
 
 **Before 3.2 these were always 1.0** unless `blocked_edges` was set, because no road was actually closed.
 
-**Expect infinite values on real road networks.** A trip that starts or ends on a dead-end street has no way around that street. On three areas in Swain County, NC, 92-99% of routes between random intersections had such a road, so every percentile was infinite. The detours of the remaining routes are in `sampled_fragilities`.
+**Dead-end access is set aside.** The roads from the origin up to the first one that has a way around it are not closed, and likewise back from the destination. Most trips start or end on such a stretch (`dead_end_fraction`), and closing those roads would put nearly every route at infinity. A trip made up entirely of them counts as having no way around. Dead ends are judged on the intact network, so one that `blocked_edges` creates still counts as damage.
+
+**Infinite values are still common.** `no_detour_fraction` is the share of routes that one closure severs, and any percentile past that share is infinite. With 1,000 sampled pairs per area:
+
+| Area | Dead-end access | No way around | p25 / p50 / p75 |
+|---|---|---|---|
+| Asheville core, NC | 66% | 24% | 1.21 / 1.42 / 2.87 |
+| Black Mountain, NC | 83% | 57% | 1.47 / inf / inf |
+| Bryson City, NC | 78% | 60% | 1.88 / inf / inf |
+| Cherokee, NC | 92% | 73% | 3.07 / inf / inf |
 
 #### Interpretation Guide
 
@@ -2469,6 +2481,10 @@ f(k) = composite_fragility_index(subgraph \ S_k)
 ```
 
 where `S_k` is the set of k edges removed according to the selection strategy. The curve runs from k=0 (baseline, no removals) to k=K_max (maximum removals configured by the caller).
+
+With `GREEDY_FRAGILITY`, `f(k)` is the full `composite_index` of §7, so `f(0)` is the intact county's own
+score. The other strategies score only the damage done, so for them `f(0)` is 0. Do not compare curves
+across that divide.
 
 Four qualitatively distinct curve shapes arise in practice:
 

@@ -136,10 +136,14 @@ CountyFragilityResult county_fragility_index(
         const auto original = [&](NodeID v) {
             return v == INVALID_NODE ? INVALID_NODE : (*node_mapping)[v];
         };
+        std::size_t routes = 0, dead_ends = 0, no_detour = 0;
         result.sampled_fragilities.resize(od_pairs.size());
         for (std::size_t i = 0; i < od_pairs.size(); ++i) {
             const auto& d = detours[i];
             if (d.intact >= INF_WEIGHT) continue;  // no route even with every road open
+            ++routes;
+            dead_ends += d.dead_end;
+            no_detour += d.detour >= INF_WEIGHT;
             auto& fr = result.sampled_fragilities[i];
             fr.primary_distance = d.intact;
             fr.primary_path = {original(od_pairs[i].first), original(od_pairs[i].second)};
@@ -155,6 +159,10 @@ CountyFragilityResult county_fragility_index(
                 ef.fragility_ratio = d.detour > 0.0 ? std::numeric_limits<double>::infinity() : 1.0;
             }
             fr.edge_fragilities.push_back(ef);
+        }
+        if (routes > 0) {
+            result.no_detour_fraction = static_cast<double>(no_detour) / static_cast<double>(routes);
+            result.dead_end_fraction = static_cast<double>(dead_ends) / static_cast<double>(routes);
         }
     }
 
@@ -176,7 +184,7 @@ CountyFragilityResult county_fragility_index(
     }
 
     // Each route scores 1 - 1/(1 + ratio): 0.5 if every closure can be avoided at no cost, 1 if one
-    // closure severs it. Scoring route by route keeps the mean finite.
+    // closure severs it (dead-end stretches at its ends aside). Scoring route by route keeps the mean finite.
     double fragility_score = 0.5;
     if (!ratios.empty()) {
         std::sort(ratios.begin(), ratios.end());

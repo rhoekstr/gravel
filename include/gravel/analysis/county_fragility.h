@@ -81,14 +81,23 @@ struct CountyFragilityResult {
     AccessibilityResult accessibility;
 
     /// One entry per sampled O-D pair, holding the worst that closing any single road can do to it.
+    /// Dead-end stretches at either end are not closed: the roads from the origin up to the first one
+    /// that has a way around it, and likewise back from the destination. A trip that is nothing but such
+    /// roads counts as having no way around.
+    ///
     /// `primary_path` is just the two endpoints and `primary_distance` the length with every road
     /// open. The one entry in `edge_fragilities` names the road, its detour, and detour / primary.
     /// Roads in `blocked_edges` stay closed throughout, so their effect is included; if they already
     /// sever the route, the ratio is infinite and no road is named (INVALID_NODE).
     std::vector<FragilityResult> sampled_fragilities;
 
-    /// Fragility ratio distribution across sampled O-D pairs. Infinite where a route has a road with
-    /// no way around it, which is common: every trip from a dead-end street has one.
+    /// Share of sampled routes that a single closure severs (or `blocked_edges` already does), dead-end
+    /// stretches at the ends aside. Routes that do not exist even on the intact network are left out.
+    double no_detour_fraction = 0.0;
+    /// Share of sampled routes that start or end on a dead-end stretch, which was set aside.
+    double dead_end_fraction = 0.0;
+
+    /// Fragility ratio distribution across sampled O-D pairs, with severed routes as infinite.
     /// These capture the shape of the fragility distribution, not just the mean.
     /// A county where p90=1.1 but p99=15.0 has a few catastrophically fragile routes
     /// hidden by an otherwise resilient network — important for disaster planning.

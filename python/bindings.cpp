@@ -695,6 +695,10 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readonly("algebraic_connectivity", &CountyFragilityResult::algebraic_connectivity)
         .def_readonly("kirchhoff_index_value", &CountyFragilityResult::kirchhoff_index_value)
         .def_readonly("sampled_fragilities", &CountyFragilityResult::sampled_fragilities)
+        .def_readonly("no_detour_fraction", &CountyFragilityResult::no_detour_fraction,
+                      "Share of sampled routes that one closure severs, dead-end access aside.")
+        .def_readonly("dead_end_fraction", &CountyFragilityResult::dead_end_fraction,
+                      "Share of sampled routes that start or end on a dead-end stretch.")
         .def_readonly("fragility_p25", &CountyFragilityResult::fragility_p25)
         .def_readonly("fragility_p50", &CountyFragilityResult::fragility_p50)
         .def_readonly("fragility_p75", &CountyFragilityResult::fragility_p75)

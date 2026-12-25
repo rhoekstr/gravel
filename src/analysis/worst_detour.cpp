@@ -53,21 +53,40 @@ public:
 
     WorstDetour solve(NodeID s, NodeID t) {
         WorstDetour result;
-        Weight current = route(s, t, NO_EDGE, /*avoid_shut=*/true, /*guided=*/false);
-        if (current < INF_WEIGHT) path_ = route_edges(s, t);
-        result.intact = roads_.any_shut ? route(s, t, NO_EDGE, false, false) : current;
-        if (current >= INF_WEIGHT) return result;
+        result.intact = route(s, t, NO_EDGE, /*avoid_shut=*/false, /*guided=*/false);
+        if (result.intact >= INF_WEIGHT) return result;
 
-        std::size_t worst = first_cut(s);
-        Weight longest = INF_WEIGHT;
-        if (worst == path_.size()) {
-            worst = 0;
-            longest = longest_detour(s, t, current, worst);
+        // Dead ends belong to the full network: one that `closed` creates is damage, not access.
+        path_ = route_edges(s, t);
+        const auto cuts = find_cuts(s, /*avoid_shut=*/false);
+        const auto way_around = [](char cut) { return !cut; };
+        const auto head = static_cast<std::size_t>(
+            std::find_if(cuts.begin(), cuts.end(), way_around) - cuts.begin());
+        const auto tail = static_cast<std::size_t>(
+            std::find_if(cuts.rbegin(), cuts.rend(), way_around) - cuts.rbegin());
+        result.dead_end = head > 0 || tail > 0;
+
+        Weight current = result.intact;
+        if (roads_.any_shut) {
+            current = route(s, t, NO_EDGE, /*avoid_shut=*/true, false);
+            if (current >= INF_WEIGHT) return result;
+            path_ = route_edges(s, t);
         }
-        result.detour = longest;
-        result.source = roads_.tails[path_[worst]];
-        result.target = roads_.heads[path_[worst]];
-        return result;
+        if (head == cuts.size()) return name(result, 0);
+
+        // Every route shares the dead-end stretches, so they are the same edges on this one.
+        const std::size_t first = head, last = path_.size() - tail;
+        if (roads_.any_shut) {
+            const auto now = find_cuts(s, true);
+            for (std::size_t i = first; i < last; ++i)
+                if (now[i]) return name(result, i);
+        } else {
+            for (std::size_t i = first; i < last; ++i)
+                if (cuts[i]) return name(result, i);
+        }
+        std::size_t worst = first;
+        result.detour = longest_detour(s, t, current, first, last, worst);
+        return name(result, worst);
     }
 
 private:
@@ -130,27 +149,29 @@ private:
         return edges;
     }
 
-    // Index of the first route edge with no way around it, or path_.size(). Walk along the route,
-    // spreading out over every other road: if nothing further along has been reached by the time an
-    // edge must be crossed, that edge is the only way on. Linear in the roads visited.
-    std::size_t first_cut(NodeID s) {
+    WorstDetour name(WorstDetour result, std::size_t i) const {
+        result.source = roads_.tails[path_[i]];
+        result.target = roads_.heads[path_[i]];
+        return result;
+    }
+
+    // For each route edge, whether it has no way around. Walk along the route, spreading out over every
+    // other road: if nothing further along has been reached by the time an edge must be crossed, that
+    // edge is the only way on. Linear in the roads visited.
+    std::vector<char> find_cuts(NodeID s, bool avoid_shut) {
+        std::vector<char> cuts(path_.size(), 0);
         position_[s] = 0;
         for (std::size_t i = 0; i < path_.size(); ++i)
             position_[roads_.heads[path_[i]]] = static_cast<uint32_t>(i + 1);
         std::vector<NodeID> visited, stack;
-        std::size_t furthest = 0, cut = path_.size();
+        std::size_t furthest = 0;
         for (std::size_t i = 0; i < path_.size(); ++i) {
-            const NodeID here = roads_.tails[path_[i]];
-            if (!seen_[here]) {
-                seen_[here] = 1;
-                visited.push_back(here);
-            }
-            stack.push_back(here);
+            stack.push_back(roads_.tails[path_[i]]);
             while (!stack.empty()) {
                 const NodeID u = stack.back();
                 stack.pop_back();
                 for (uint32_t e = roads_.out_offsets[u]; e < roads_.out_offsets[u + 1]; ++e) {
-                    if (roads_.shut[e] || !(roads_.weights[e] < INF_WEIGHT)) continue;
+                    if ((avoid_shut && roads_.shut[e]) || !(roads_.weights[e] < INF_WEIGHT)) continue;
                     if (position_[u] < path_.size() && path_[position_[u]] == e) continue;
                     const NodeID v = roads_.heads[e];
                     if (position_[v] != NO_EDGE) {
@@ -163,34 +184,33 @@ private:
                     }
                 }
             }
-            if (furthest <= i) {
-                cut = i;
-                break;
-            }
+            if (furthest <= i) cuts[i] = 1;
         }
         for (NodeID v : visited) seen_[v] = 0;
         position_[s] = NO_EDGE;
         for (uint32_t e : path_) position_[roads_.heads[e]] = NO_EDGE;
-        return cut;
+        return cuts;
     }
 
-    // The longest detour, given that every closure leaves one. A detour also bounds the damage of every
-    // other closure it avoids, so most closures never need a search of their own.
-    Weight longest_detour(NodeID s, NodeID t, Weight current, std::size_t& worst) {
+    // The longest detour over closures of route edges [first, last), given that every one leaves a way
+    // around. A detour also bounds the damage of every other closure it avoids, so most closures never
+    // need a search of their own.
+    Weight longest_detour(NodeID s, NodeID t, Weight current, std::size_t first, std::size_t last,
+                          std::size_t& worst) {
         distances_to(t);
-        std::vector<Weight> bound(path_.size(), INF_WEIGHT);
+        std::vector<Weight> bound(last, INF_WEIGHT);
         Weight longest = current;
-        for (std::size_t i = 0; i < path_.size(); ++i) {
+        for (std::size_t i = first; i < last; ++i) {
             if (bound[i] <= longest) continue;
             const Weight detour = route(s, t, path_[i], true, true);
             if (detour > longest) {
                 longest = detour;
                 worst = i;
             }
-            if (detour >= INF_WEIGHT) break;
+            if (detour >= INF_WEIGHT) break;  // unreachable: such edges are cuts
             const auto edges = route_edges(s, t);
             for (uint32_t e : edges) on_detour_[e] = 1;
-            for (std::size_t j = i + 1; j < path_.size(); ++j)
+            for (std::size_t j = i + 1; j < last; ++j)
                 if (!on_detour_[path_[j]]) bound[j] = std::min(bound[j], detour);
             for (uint32_t e : edges) on_detour_[e] = 0;
         }
