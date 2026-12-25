@@ -51,6 +51,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   is the function that lived at the private path `gravel.datasets._hazard`, which still works.
 
 ### Changed
+- **New national county table** (`data/sample-results/county_isolation_fragility.csv`): December 2026 roads, 60
+  Monte Carlo runs per county instead of 15, and the two center fixes below. In the April table 41 counties had a
+  false 0 or a score based on ten or fewer intersections. Elsewhere the typical county moved by 0.025. The table has
+  a new `center_moved_meters` column before `notes`.
 - **County betweenness is sampled by default.** `CountyFragilityConfig.betweenness_samples` is now 100
   instead of 0 (exact); so is the CLI's `--betweenness-samples`. On a 21,514-node part of Asheville
   `county_fragility_index` drops from 5.3 s to 0.3 s on ten threads.

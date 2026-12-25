@@ -4,14 +4,27 @@ Real output from running the Gravel fragility pipeline.
 
 ## `county_isolation_fragility.csv`
 
-Isolation risk scores for all **3,221 US counties** (including Alaska, Hawaii, Puerto Rico), generated April 2026 using Gravel v2.1 and OpenStreetMap data from Geofabrik.
+Isolation risk scores for all **3,221 US counties** (including Alaska, Hawaii, Puerto Rico), generated December 2026 from the Gravel 3.2 development version and OpenStreetMap data from Geofabrik (downloaded December 24, 2026).
 
 **How it was produced:**
 ```bash
-python scripts/national_fragility.py --output-dir output/ --mc-runs 15
+python scripts/national_fragility.py --output-dir output/ --mc-runs 60 --jobs 5
 ```
 
-**Runtime:** 3.1 hours on an Apple M-series laptop.
+**Runtime:** about 2.5 hours on a 10-core Apple M-series laptop (five counties at a time), plus the state downloads (12 GB).
+
+**What changed from the April 2026 table:**
+- **60 Monte Carlo runs per county instead of 15**, which halves the noise from which roads happened to be drawn.
+- **Counties are measured from connected roads.** In April, 41 counties got a false 0 or a score based on ten or fewer
+  reachable intersections, because the starting point sat on a piece of road joined to almost nothing (Onslow, NC and
+  Riverside, CA among them). It now moves to the nearest well-connected road when that happens: 50 counties
+  moved, with the distance in `center_moved_meters`.
+- **Newer road data**, so small shifts everywhere are expected. Don't read a county's change since April as a
+  change in its roads.
+
+**How precise a score is:** repeating three counties with other random seeds moved their scores by about 0.01 to 0.05
+(one standard deviation). Part of that comes from the 200 destinations sampled per county, which more runs don't
+reduce. Treat counties that differ by less than that as tied; state averages are steadier.
 
 ## Schema
 
@@ -35,23 +48,24 @@ python scripts/national_fragility.py --output-dir output/ --mc-runs 15
 | `graph_edges` | Edges in the extracted county PBF |
 | `radius_meters` | Search radius used (30km default, 80km for AK, 20km for PR) |
 | `mc_runs` | Monte Carlo trials per county |
+| `center_moved_meters` | How far the starting point moved from the county centroid to reach connected roads (0 = not moved). Not meaningful for Aleutians West, AK, whose centroid is distorted by the date line. |
 | `notes` | Error notes if any (empty for successful runs) |
 
 ## Key findings
 
 **Most vulnerable states (mean county risk):**
-1. New Hampshire (0.638)
-2. Maine (0.571)
-3. Rhode Island (0.570)
-4. Connecticut (0.563)
-5. Vermont (0.514)
+1. New Hampshire (0.642)
+2. Rhode Island (0.607)
+3. Connecticut (0.581)
+4. Maine (0.570)
+5. Alaska (0.548)
 
 **Most resilient states (mean county risk):**
-1. Kansas (0.146)
-2. Nebraska (0.162)
-3. Iowa (0.163)
-4. North Dakota (0.165)
-5. South Dakota (0.179)
+1. Kansas (0.145)
+2. Nebraska (0.160)
+3. Iowa (0.160)
+4. South Dakota (0.167)
+5. North Dakota (0.167)
 
 The pattern is clear: Great Plains grid-states (flat, rectangular road networks with lots of redundancy) score lowest. Forested/mountain/coastal states with constrained geography score highest.
 
@@ -70,9 +84,11 @@ This creates:
 
 ## Validation
 
-- Swain County, NC (FIPS 37173): risk=0.65, matches the regression test target
-- DC: risk=0.055, matches the low-risk urban-area expectation
-- Los Angeles County: risk=0.456, matches expectation for a large but well-connected metro
+- Swain County, NC (FIPS 37173): risk=0.655, matches the regression test target
+- DC: risk=0.067, matches the low-risk urban-area expectation
+- Los Angeles County: risk=0.577 (0.456 in April). Each run either cuts the starting point off entirely (0.70) or
+  barely affects it, so 15 runs pinned the score down only to about ±0.06; 60 runs give about ±0.03. The change is
+  within what chance can explain.
 
 ---
 

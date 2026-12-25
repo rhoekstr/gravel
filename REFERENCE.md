@@ -3488,10 +3488,10 @@ InterRegionFragilityResult inter_region_fragility(
 | Full state pipeline (download + CH + skeleton + fragility) | ~30–40s |
 | National (50+ states, 8,547 adjacent pairs incl. 1,082 cross-state) | ~22 hrs measured |
 
-### Actual national results (April 2026)
+### Actual national results
 
-- 3,221 counties analyzed for per-county isolation fragility in 3.1 hours
-- 8,547 adjacent county pairs analyzed for inter-county fragility in ~22 hours
+- 3,221 counties analyzed for per-county isolation fragility in about 2.5 hours (December 2026, 60 Monte Carlo runs each)
+- 8,547 adjacent county pairs analyzed for inter-county fragility in ~22 hours (April 2026)
 - 1,082 cross-state pairs correctly captured via adjacency-driven pipeline with `osmium merge`
 - Full results in `data/sample-results/`
 
