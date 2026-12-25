@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **`to_frame()` on results.** Location, progressive, county, edge, stochastic and tiled results convert to
+  pandas DataFrames; `StochasticFragilityResult.edge_frame(graph)` gives per-edge failure frequencies.
+  Edge frames carry source and target nodes in `to_coo()` order. Infinite values are kept, and values a
+  strategy does not produce are missing rather than zero. pandas is optional (`[interop]` extra) and
+  imported only when used.
 - **`IsolationWeights`: choose how location isolation is scored.** The 0.5 / 0.3 / 0.2 balance between
   disconnection, distance inflation and compass coverage was fixed in the code; it is now
   `LocationFragilityConfig.isolation_weights`. Only the proportions matter. Negative or all-zero weights

@@ -3556,6 +3556,27 @@ gdf = interop.to_geodataframe(g, metadata=md)  # GeoDataFrame; gdf.explore() -> 
 g2 = interop.from_geodataframe(gdf, weight="weight")
 ```
 
+### 31.5 Results as DataFrames (`to_frame()`, 3.2)
+
+Needs pandas (`pip install gravel-fragility[interop]`), imported only when one of these is called.
+
+| Method | One row per | Columns |
+|--------|-------------|---------|
+| `LocationFragilityResult.to_frame()` | edges removed, `k` from 0 up (whichever way `curve` runs) | `k`, `mean_isolation_risk`, `std_isolation_risk`, `p50`, `p90`, `runs`, `removed_source`, `removed_target` |
+| `ProgressiveFragilityResult.to_frame()` | edges removed, `k` from 0 up | `k`, `mean_composite`, `std_composite`, `p25`, `p50`, `p75`, `p90`, `iqr`, `fraction_disconnected`, `removed_source`, `removed_target` |
+| `CountyFragilityResult.to_frame()` | result (a single row, to `pd.concat` across counties) | the scores, `fragility_p*`, `bridge_count`, `entry_point_count`, subgraph size |
+| `EdgeFragilityResult.to_frame(graph)` | directed edge | `source`, `target`, `weight`, `fragility_ratio`, `replacement_distance`, `is_bridge`, `stranded_count` |
+| `StochasticFragilityResult.to_frame()` | Monte Carlo run | `run`, `mean_inflation`, `disconnected_fraction` |
+| `StochasticFragilityResult.edge_frame(graph)` | directed edge | `source`, `target`, `weight`, `failure_frequency` |
+| `TiledFragilityResult.to_frame()` | tile | `row` (south to north), `col` (west to east), `lat`, `lon`, and each tile's location scores |
+
+- Edge frames follow `Graph.to_coo()` order. Pass the graph the analysis ran on; a different edge count
+  raises `ValueError`.
+- Infinite values are kept: a bridge's `fragility_ratio`, or the inflation of a run that cut off every
+  pair.
+- What a strategy does not produce is missing, not zero: spreads for the greedy strategies, removed edges
+  for Monte Carlo.
+
 ---
 
 ## 32. Parallelism & Reproducibility

@@ -277,6 +277,7 @@ if HAS_ARROW:
 #   interop  — NetworkX / GeoPandas adapters
 #   viz      — fragility results -> plot-ready GeoDataFrames (visualization data bridge)
 from . import (  # noqa: E402
+    _frames,  # noqa: F401 - attaches to_frame() to the result classes
     datasets,
     flow,
     interop,
