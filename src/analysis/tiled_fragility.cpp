@@ -13,6 +13,7 @@ TiledFragilityResult tiled_fragility_analysis(
     // Reject bad input here: an exception must not escape the parallel loop below.
     internal::check_node_weights(config.location_config.node_weights, graph.node_count(),
                                  "tiled_fragility_analysis");
+    config.location_config.isolation_weights.validate();
 
     TiledFragilityResult result;
 

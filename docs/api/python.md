@@ -48,6 +48,8 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
 ```{eval-rst}
 .. autoclass:: LocationFragilityConfig
     :members:
+.. autoclass:: IsolationWeights
+    :members:
 .. autoclass:: LocationKLevel
     :members:
 .. autoclass:: LocationFragilityResult

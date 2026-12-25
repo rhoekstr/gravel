@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **`IsolationWeights`: choose how location isolation is scored.** The 0.5 / 0.3 / 0.2 balance between
+  disconnection, distance inflation and compass coverage was fixed in the code; it is now
+  `LocationFragilityConfig.isolation_weights`. Only the proportions matter. Negative or all-zero weights
+  are rejected. The defaults give identical results.
 - **`HazardRule.INTERSECTS`: catch roads that cross a hazard zone.** Until now an edge counted as inside
   a zone only if both endpoints were, so a road crossing a narrow floodplain was missed: on Swain County
   the old rule finds about half of the edges crossed by a 20 m strip. The new opt-in rule tests real

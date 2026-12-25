@@ -896,6 +896,7 @@ Defined in `gravel/analysis/location_fragility.h`. Measures isolation risk for a
 | `monte_carlo_runs` | `uint32_t` | `20` | MC trials (MONTE_CARLO only). |
 | `betweenness_samples` | `uint32_t` | `100` | Betweenness sample sources (GREEDY_BETWEENNESS only). |
 | `seed` | `uint64_t` | `42` | Random seed. |
+| `isolation_weights` | `IsolationWeights` | 0.5 / 0.3 / 0.2 | Balance of the three parts of the risk score (see Composite Score Formula). |
 | `node_weights` | `vector<double>` | empty | Weight per node of `graph` (population, jobs, …). Empty = every node counts once. See below. |
 
 **Counting people instead of intersections (`node_weights`).** With weights set, the disconnected share
@@ -966,6 +967,17 @@ normalized_inflation = (inflation - 1) / 5
 coverage_gap = 1 - (sectors_reachable / angular_bins)
 
 isolation_risk = 0.5 * disconnected_frac + 0.3 * normalized_inflation + 0.2 * coverage_gap
+```
+
+The three weights are `config.isolation_weights`, an `IsolationWeights{disconnection,
+distance_inflation, coverage_gap}`. Only their proportions matter: they are divided by their sum, so the
+risk stays in [0, 1]. `std::invalid_argument` (`ValueError`) if one is negative or not finite, or all are
+zero. The defaults are a judgment (chosen so that Swain County and Bryson City rank as more fragile than
+Asheville), so report them and vary them if a conclusion depends on the balance. The greedy-fragility strategy picks roads by this score, so changing the weights
+can change which roads it removes.
+
+```python
+cfg.isolation_weights = gravel.IsolationWeights(disconnection=1, distance_inflation=0, coverage_gap=0)
 ```
 
 ### Performance

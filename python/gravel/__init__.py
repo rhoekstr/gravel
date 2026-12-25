@@ -107,6 +107,7 @@ from ._gravel import (  # noqa: E402
     InterRegionFragilityResult,
     InterRegionLevel,
     InterRegionPairResult,
+    IsolationWeights,
     KirchhoffConfig,
     KLevelResult,
     # --- Landmarks ---
@@ -324,7 +325,7 @@ __all__ = [
     "EnsembleConfig", "UncertaintyResult", "ensemble_fragility",
     "WeightSensitivityConfig", "WeightSensitivityResult", "weight_sensitivity",
     # Location fragility
-    "SelectionStrategy", "LocationFragilityConfig", "LocationKLevel",
+    "SelectionStrategy", "IsolationWeights", "LocationFragilityConfig", "LocationKLevel",
     "LocationFragilityResult", "location_fragility",
     "TileConfig", "TileResult", "TiledFragilityResult", "tiled_fragility_analysis",
     # Progressive fragility
