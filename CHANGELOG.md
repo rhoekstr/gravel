@@ -65,6 +65,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     whether you set it.
 
 ### Fixed
+- **County route fragility was always 1.0.** `county_fragility_index` never closed a road, so unless
+  `blocked_edges` was set every sampled ratio and `fragility_p*` was 1.0, and that part of
+  `composite_index` was a constant 0.5. It now closes each road on a sampled route in turn and reports the
+  worst detour, matching a brute-force check. **Every `composite_index` changes; recompute any you compare
+  with new ones.** On three areas of Swain County it rose by about 0.07.
+  - Dead-end stretches at either end of a trip are set aside, since nearly every trip has one. New
+    `no_detour_fraction` gives the share of the remaining routes that a single closure severs, and
+    `dead_end_fraction` how many trips had a stretch set aside. Both are in `to_frame()`.
+  - Severed routes now count, as infinite ratios. They were left out before, so cutting routes could
+    improve the score. Percentiles can therefore be infinite.
+  - `ensemble_fragility` now measures real sampling variance instead of zero. `scenario_fragility`,
+    `weight_sensitivity` and `progressive_fragility` with `GREEDY_FRAGILITY` use the same score and change
+    too.
+  - `edge_fragilities` in `sampled_fragilities` names the road that does the damage, not the route's ends.
+  - It is also 4 to 5 times faster on those areas, with the spectral metrics skipped.
+- **`location_fragility` with `GREEDY_FRAGILITY` reported a risk of 0.** Its curve ran in the opposite
+  order from the other strategies, which swapped `isolation_risk` and `baseline_isolation_risk`. The curve
+  now runs from maximum removal to intact, as documented, and the intact risk is measured rather than
+  assumed to be 0. Results already computed can be repaired by swapping the two fields and reversing
+  `curve`. `auc_normalized` was right unless some compass sector is empty to begin with.
+- **`progressive_fragility` with `GREEDY_FRAGILITY` started its curve at 0** instead of the intact county's
+  score, so the first removal looked like a huge jump. This inflated `auc_excess` and could set
+  `jump_detected` falsely, and it lowered `auc_raw` and `auc_normalized`. Recompute those four. The other
+  strategies score only added damage and were right.
 - `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
   the filter may be any Python function of the edge index.
 - `ensemble_fragility` with `num_runs = 0` and `weight_sensitivity` with fewer than two `grid_points` read

@@ -218,7 +218,7 @@ TEST_CASE("Isolation weights: each part on its own, by hand", "[isolation_weight
     cfg.removal_fraction = 0.2f;  // one of the five roads on shortest paths
     const auto risk = [&](double a, double b, double c) {
         cfg.isolation_weights = {a, b, c};
-        return location_fragility(g, ch, cfg).curve[1].mean_isolation_risk;
+        return location_fragility(g, ch, cfg).isolation_risk;
     };
     // The greedy strategy removes the road that scores worst under the weights in use.
     CHECK_THAT(risk(1, 0, 0), WithinAbs(1.0 / 5, 1e-12));      // cut off one of five places
@@ -229,7 +229,7 @@ TEST_CASE("Isolation weights: each part on its own, by hand", "[isolation_weight
     // Only proportions matter, and the defaults are 0.5 / 0.3 / 0.2.
     const double by_default = [&] {
         cfg.isolation_weights = {};
-        return location_fragility(g, ch, cfg).curve[1].mean_isolation_risk;
+        return location_fragility(g, ch, cfg).isolation_risk;
     }();
     CHECK_THAT(by_default, WithinAbs(0.5 / 5 + 0.2 / 4, 1e-12));
     CHECK(risk(0.5, 0.3, 0.2) == by_default);
@@ -255,4 +255,53 @@ TEST_CASE("Isolation weights: invalid weights are rejected", "[isolation_weights
         tiles.location_config = cfg;
         CHECK_THROWS_AS(tiled_fragility_analysis(g, ch, tiles), std::invalid_argument);
     }
+}
+
+TEST_CASE("Location fragility - every strategy runs its curve from worst to intact",
+          "[location_fragility]") {
+    const auto g = make_coord_chain(20);
+    const auto ch = build_ch(g);
+    LocationFragilityConfig cfg;
+    cfg.center = {35.0, -83.0 + 10 * 0.005};
+    cfg.radius_meters = 10000.0;
+    cfg.removal_fraction = 0.2;
+    cfg.sample_count = 20;
+
+    // Sectors with no road read as uncovered even with nothing removed.
+    double intact = -1.0;
+    for (auto strategy : {SelectionStrategy::MONTE_CARLO, SelectionStrategy::GREEDY_BETWEENNESS,
+                          SelectionStrategy::GREEDY_FRAGILITY}) {
+        INFO("strategy " << static_cast<int>(strategy));
+        cfg.strategy = strategy;
+        const auto r = location_fragility(g, ch, cfg);
+        REQUIRE(r.curve.size() == r.sp_edges_removed + 1);
+        for (uint32_t i = 0; i < r.curve.size(); ++i) {
+            CHECK(r.curve[i].k == r.sp_edges_removed - i);
+            CHECK_FALSE(r.curve[i].run_values.empty());
+        }
+        CHECK(r.isolation_risk == r.curve.front().mean_isolation_risk);
+        CHECK(r.baseline_isolation_risk == r.curve.back().mean_isolation_risk);
+        CHECK(r.isolation_risk > r.baseline_isolation_risk);
+        // The intact network does not depend on how roads are chosen for removal.
+        if (intact < 0.0) intact = r.baseline_isolation_risk;
+        CHECK_THAT(r.baseline_isolation_risk, WithinAbs(intact, 1e-12));
+    }
+    CHECK(intact > 0.0);
+}
+
+TEST_CASE("Location fragility - greedy fragility is at least as damaging as greedy betweenness",
+          "[location_fragility]") {
+    const auto g = make_coord_chain(20);
+    const auto ch = build_ch(g);
+    LocationFragilityConfig cfg;
+    cfg.center = {35.0, -83.0 + 10 * 0.005};
+    cfg.radius_meters = 10000.0;
+    cfg.removal_fraction = 0.01;  // a single road, where picking the worst one is optimal
+    cfg.sample_count = 20;
+    cfg.strategy = SelectionStrategy::GREEDY_BETWEENNESS;
+    const auto by_traffic = location_fragility(g, ch, cfg);
+    cfg.strategy = SelectionStrategy::GREEDY_FRAGILITY;
+    const auto by_damage = location_fragility(g, ch, cfg);
+    REQUIRE(by_damage.sp_edges_removed == 1);
+    CHECK(by_damage.isolation_risk >= by_traffic.isolation_risk);
 }

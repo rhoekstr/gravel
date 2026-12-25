@@ -5,6 +5,7 @@
 #include "gravel/core/dijkstra.h"
 #include "gravel/simplify/simplify.h"
 #include "node_weights.h"
+#include "worst_detour.h"
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -100,16 +101,9 @@ CountyFragilityResult county_fragility_index(
         result.entry_point_count = static_cast<uint32_t>(result.accessibility.entry_points.size());
     }
 
-    // --- Fragility sampling via local Dijkstra on analysis graph ---
-    // Instead of expensive per-edge CH queries on the full graph, we:
-    // 1. Sample OD pairs from the analysis graph (14K nodes after simplification)
-    // 2. Run multi-source Dijkstra on the local graph to get primary distances
-    // 3. For each OD pair, find the bottleneck edge (on the SP DAG) and compute
-    //    the replacement distance by blocking that single edge
-    //
-    // This runs entirely on the simplified subgraph — no full-graph CH needed.
+    // --- Route fragility: the worst single closure on sampled O-D routes ---
+    // Runs entirely on the analysis graph, so it needs no full-graph CH queries.
     if (config.od_sample_count > 0 && analysis_graph->node_count() >= 2) {
-        auto local = build_local_graph(*analysis_graph);
         std::mt19937_64 rng(config.seed);
         std::uniform_int_distribution<NodeID> node_dist(0, analysis_graph->node_count() - 1);
         const auto weights = analysis_node_weights(config.node_weights, *node_mapping, ctx);
@@ -119,67 +113,56 @@ CountyFragilityResult county_fragility_index(
             return weights.empty() ? node_dist(rng) : weighted_dist(rng);
         };
 
-        // Sample OD pairs in local coordinates
-        struct LocalODPair { uint32_t s, t; };
-        std::vector<LocalODPair> od_pairs;
+        std::vector<std::pair<NodeID, NodeID>> od_pairs;  // analysis graph IDs
         for (uint32_t i = 0; i < config.od_sample_count; ++i) {
-            uint32_t s = draw_node();
-            uint32_t t = draw_node();
+            const NodeID s = draw_node();
+            const NodeID t = draw_node();
             if (s != t) od_pairs.push_back({s, t});
         }
 
-        // Collect unique sources and run multi-source Dijkstra
-        std::unordered_set<uint32_t> source_set;
-        for (const auto& p : od_pairs) source_set.insert(p.s);
-        std::vector<uint32_t> sources(source_set.begin(), source_set.end());
-        std::unordered_map<uint32_t, uint32_t> source_idx;
-        for (uint32_t i = 0; i < sources.size(); ++i) source_idx[sources[i]] = i;
-
-        // Compute unblocked distances from all sources
-        // Handle external blocked_edges by mapping to local edge keys
-        std::unordered_set<uint64_t> blocked_keys;
+        std::unordered_set<uint64_t> closed;
         if (!config.blocked_edges.empty()) {
-            // Map original→local for blocked edges
-            std::unordered_map<NodeID, uint32_t> orig_to_local;
-            for (uint32_t i = 0; i < local.n_nodes; ++i)
-                orig_to_local[(*node_mapping)[i]] = i;
+            std::unordered_map<NodeID, NodeID> to_analysis;
+            for (NodeID i = 0; i < node_mapping->size(); ++i) to_analysis[(*node_mapping)[i]] = i;
             for (const auto& [u, v] : config.blocked_edges) {
-                auto iu = orig_to_local.find(u);
-                auto iv = orig_to_local.find(v);
-                if (iu != orig_to_local.end() && iv != orig_to_local.end())
-                    blocked_keys.insert(IncrementalSSSP::edge_key(iu->second, iv->second));
+                const auto iu = to_analysis.find(u);
+                const auto iv = to_analysis.find(v);
+                if (iu != to_analysis.end() && iv != to_analysis.end())
+                    closed.insert(IncrementalSSSP::edge_key(iu->second, iv->second));
             }
         }
 
-        IncrementalSSSP sssp(local, sources, blocked_keys);
-
-        // Build fragility results from local distances
+        const auto detours = internal::worst_detours(*analysis_graph, closed, od_pairs);
+        const auto original = [&](NodeID v) {
+            return v == INVALID_NODE ? INVALID_NODE : (*node_mapping)[v];
+        };
+        std::size_t routes = 0, dead_ends = 0, no_detour = 0;
         result.sampled_fragilities.resize(od_pairs.size());
-        for (size_t i = 0; i < od_pairs.size(); ++i) {
-            uint32_t si = source_idx[od_pairs[i].s];
-            Weight primary = sssp.dist_full(si, od_pairs[i].t);
-            if (primary >= IncrementalSSSP::INF) continue;
-
-            // Find bottleneck: the SP edge whose removal causes max stretch.
-            // Walk the SP DAG from source to target, for each edge on the path
-            // compute the replacement distance by blocking just that edge.
-            Weight blocked_dist = sssp.dist(si, od_pairs[i].t);
-            double ratio = (blocked_dist >= IncrementalSSSP::INF) ?
-                std::numeric_limits<double>::infinity() :
-                static_cast<double>(blocked_dist) / static_cast<double>(primary);
-
-            FragilityResult fr;
-            fr.primary_distance = primary;
-            NodeID orig_s = (*node_mapping)[od_pairs[i].s];
-            NodeID orig_t = (*node_mapping)[od_pairs[i].t];
-            fr.primary_path = {orig_s, orig_t};
+        for (std::size_t i = 0; i < od_pairs.size(); ++i) {
+            const auto& d = detours[i];
+            if (d.intact >= INF_WEIGHT) continue;  // no route even with every road open
+            ++routes;
+            dead_ends += d.dead_end;
+            no_detour += d.detour >= INF_WEIGHT;
+            auto& fr = result.sampled_fragilities[i];
+            fr.primary_distance = d.intact;
+            fr.primary_path = {original(od_pairs[i].first), original(od_pairs[i].second)};
             EdgeFragility ef;
-            ef.source = orig_s;
-            ef.target = orig_t;
-            ef.replacement_distance = blocked_dist;
-            ef.fragility_ratio = ratio;
+            ef.source = original(d.source);
+            ef.target = original(d.target);
+            ef.replacement_distance = d.detour;
+            if (d.detour >= INF_WEIGHT) {
+                ef.fragility_ratio = std::numeric_limits<double>::infinity();
+            } else if (d.intact > 0.0) {
+                ef.fragility_ratio = d.detour / d.intact;
+            } else {
+                ef.fragility_ratio = d.detour > 0.0 ? std::numeric_limits<double>::infinity() : 1.0;
+            }
             fr.edge_fragilities.push_back(ef);
-            result.sampled_fragilities[i] = fr;
+        }
+        if (routes > 0) {
+            result.no_detour_fraction = static_cast<double>(no_detour) / static_cast<double>(routes);
+            result.dead_end_fraction = static_cast<double>(dead_ends) / static_cast<double>(routes);
         }
     }
 
@@ -192,16 +175,17 @@ CountyFragilityResult county_fragility_index(
 
     double accessibility_score = 1.0 - result.accessibility.accessibility_score;
 
+    // Routes with no way around stay in as infinite ratios: leaving them out would make a network look
+    // better the more of its routes are cut.
     std::vector<double> ratios;
     for (const auto& f : result.sampled_fragilities) {
-        if (f.valid() && !f.edge_fragilities.empty()) {
-            double ratio = f.bottleneck().fragility_ratio;
-            if (std::isfinite(ratio)) {
-                ratios.push_back(ratio);
-            }
-        }
+        if (f.valid() && !f.edge_fragilities.empty())
+            ratios.push_back(f.bottleneck().fragility_ratio);
     }
 
+    // Each route scores 1 - 1/(1 + ratio): 0.5 if every closure can be avoided at no cost, 1 if one
+    // closure severs it (dead-end stretches at its ends aside). Scoring route by route keeps the mean finite.
+    double fragility_score = 0.5;
     if (!ratios.empty()) {
         std::sort(ratios.begin(), ratios.end());
         size_t nr = ratios.size();
@@ -210,14 +194,11 @@ CountyFragilityResult county_fragility_index(
         result.fragility_p75 = ratios[nr * 75 / 100];
         result.fragility_p90 = ratios[std::min(nr - 1, nr * 9 / 10)];
         result.fragility_p99 = ratios[std::min(nr - 1, nr * 99 / 100)];
-    }
 
-    double avg_bottleneck = 0.0;
-    for (double r : ratios) avg_bottleneck += r;
-    uint32_t valid_samples = static_cast<uint32_t>(ratios.size());
-    double fragility_score = (valid_samples > 0) ?
-                             1.0 / (1.0 + (avg_bottleneck / valid_samples)) : 0.5;
-    fragility_score = 1.0 - fragility_score;
+        double total = 0.0;
+        for (double r : ratios) total += 1.0 - 1.0 / (1.0 + r);
+        fragility_score = total / static_cast<double>(nr);
+    }
 
     const auto& w = config.weights;
     result.composite_index = w.bridge_weight * bridge_score +

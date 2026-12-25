@@ -197,13 +197,13 @@ TEST_CASE("location node_weights: hand-computed star", "[node_weights]") {
     cfg.strategy = SelectionStrategy::GREEDY_FRAGILITY;
     cfg.removal_fraction = 0.25f;  // one of the four roads
     // One road of four gone: 0.5 * 1/4 + 0.2 * 1/4.
-    CHECK_THAT(location_fragility(g, ch, cfg).curve[1].mean_isolation_risk, WithinAbs(0.175, 1e-12));
+    CHECK_THAT(location_fragility(g, ch, cfg).isolation_risk, WithinAbs(0.175, 1e-12));
 
     // Weighted, the worst road is the one with the people: 0.5 * 70/100 + 0.2 * 1/4. The 900 at the
     // center itself cannot be cut off from it and do not count.
     cfg.node_weights = {900, 70, 10, 10, 10};
     const auto r = location_fragility(g, ch, cfg);
-    CHECK_THAT(r.curve[1].mean_isolation_risk, WithinAbs(0.40, 1e-12));
+    CHECK_THAT(r.isolation_risk, WithinAbs(0.40, 1e-12));
     CHECK(r.removal_sequence == std::vector<std::pair<NodeID, NodeID>>{{0, 1}});
 }
 

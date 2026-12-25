@@ -246,8 +246,15 @@ ProgressiveFragilityResult progressive_fragility(
     eff_cfg.k_max = effective_k_max;
     eff_cfg.k_max_fraction = 0.0f;  // already resolved
 
-    // Step 3: Baseline (k=0) = 0.0 (no degradation when no edges removed)
+    // Step 3: Baseline (k=0). The other strategies score degradation, which is 0 on the intact network;
+    // GREEDY_FRAGILITY scores every k by the county composite, which is not.
     double baseline_composite = 0.0;
+    if (eff_cfg.selection_strategy == SelectionStrategy::GREEDY_FRAGILITY) {
+        auto intact = eff_cfg.base_config;
+        intact.blocked_edges.clear();  // as in every later step, which sets its own
+        if (eff_cfg.recompute_mode == RecomputeMode::FAST_APPROXIMATE) intact.skip_spectral = true;
+        baseline_composite = county_fragility_index(graph, ch, idx, intact).composite_index;
+    }
 
     // Step 4: Dispatch to strategy via table lookup
     auto strategy = get_strategy(eff_cfg.selection_strategy);

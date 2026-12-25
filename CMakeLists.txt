@@ -148,6 +148,7 @@ add_library(gravel-fragility
     src/analysis/natural_connectivity.cpp
     src/analysis/accessibility.cpp
     src/analysis/county_fragility.cpp
+    src/analysis/worst_detour.cpp
     src/analysis/od_sampling.cpp
     src/analysis/location_fragility.cpp
     src/analysis/closure_risk.cpp

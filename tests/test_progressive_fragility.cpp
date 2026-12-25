@@ -100,8 +100,19 @@ TEST_CASE("Progressive greedy fragility picks highest-impact edge", "[progressiv
 
     REQUIRE(result.curve.size() == 3);  // k=0,1,2
     REQUIRE(result.removal_sequence.size() == 2);
-    // Composite should generally increase (or at least not crash)
-    REQUIRE(result.curve[1].mean_composite >= 0.0);
+    // k = 0 is the intact county's own score, so removals only add to it.
+    for (const auto mode : {RecomputeMode::FULL_RECOMPUTE, RecomputeMode::FAST_APPROXIMATE}) {
+        cfg.recompute_mode = mode;
+        result = progressive_fragility(grid, ch, idx, cfg);
+        auto intact = cfg.base_config;
+        intact.skip_spectral = mode == RecomputeMode::FAST_APPROXIMATE;
+        const double score = county_fragility_index(grid, ch, idx, intact).composite_index;
+        REQUIRE(score > 0.1);
+        CHECK(result.curve[0].mean_composite == score);
+        CHECK(result.curve[1].mean_composite >= score);
+        CHECK(result.curve[2].mean_composite >= result.curve[1].mean_composite - 1e-12);
+        CHECK(result.auc_excess < score);  // no longer counts the starting score as damage
+    }
 }
 
 TEST_CASE("AUC metrics are correctly computed", "[progressive]") {
