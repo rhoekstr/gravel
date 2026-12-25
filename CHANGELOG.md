@@ -40,8 +40,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
     `RecomputeMode`, `KLevelResult`, `ClosureRiskConfig` and `DegradationReport`.
 - `gravel.hazard_edge_probabilities` turns your own hazard polygons into edge failure probabilities. It
   is the function that lived at the private path `gravel.datasets._hazard`, which still works.
-- `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
-  disconnected.
 
 ### Fixed
 - `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
@@ -52,6 +50,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   progressive analyses now sample O-D pairs by it, as documented.
 - `stratified_sample` fell back to uniform sampling when `SamplingConfig.node_weights` had the wrong
   length. It now throws `std::invalid_argument`.
+
+## [3.1.1] — 2026-12-24
+
+### Added
+- `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
+  disconnected.
+
+### Fixed
 - **`stochastic_fragility` scored a fully severed run as zero inflation**, below the 1.0 of an intact
   network, so results looked *better* as failures became near-certain. Such a run is now infinite. The
   percentiles and `exceedance` count it; `mean` / `std_dev` cover the runs with a surviving pair.
@@ -61,7 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `scripts/{benchmark_routing,national_fragility,national_inter_county}.py` called
   `gravel.load_osm_graph*` or `gravel.hazards`. They now use `gravel.datasets.{osm,nfhl}`.
   `national_fragility.py` was the serious one: it caught the error and recorded every county as
-  `load_error` instead of stopping. Example 03 also set `skip_spectral`, which Python did not expose; it
+  `load_error` instead of stopping. Example 03 also set `skip_spectral`, which Python does not expose; it
   now samples betweenness instead. A new test checks that every `gravel` name used in `examples/` and
   `scripts/` exists.
 
@@ -71,6 +77,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the "does not identify" verdict rests on the Halsted closure alone.
 - `REFERENCE.md`, the quick-start and the API pages no longer show loaders or the `hazards` module
   removed in 3.0.0.
+- The README no longer lists Intel (x86_64) macOS wheels, which are not published. Intel Macs build from the
+  source package.
 
 ## [3.1.0] — 2026-07-13
 
