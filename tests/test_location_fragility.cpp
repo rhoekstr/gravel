@@ -1,11 +1,15 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "gravel/analysis/location_fragility.h"
+#include "gravel/analysis/tiled_fragility.h"
 #include "gravel/ch/contraction.h"
+#include <limits>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
 using namespace gravel;
+using Catch::Matchers::WithinAbs;
 
 // Build a grid with coordinates centered around a point
 static ArrayGraph make_coord_grid(uint32_t rows, uint32_t cols) {
@@ -176,5 +180,79 @@ TEST_CASE("Location fragility - curve length matches k_edges", "[location_fragil
 
     if (result.sp_edges_removed > 0) {
         REQUIRE(result.curve.size() == result.sp_edges_removed + 1);
+    }
+}
+
+// --- isolation_weights ---
+
+TEST_CASE("Isolation weights: each part on its own, by hand", "[isolation_weights]") {
+    // Center 0 with roads to 1..4 in four sectors; 0-1 also has a detour (0-5-1, 13 long against 5).
+    std::vector<Coord> coords = {{35.0, -83.0},   {35.01, -82.99}, {34.99, -82.99},
+                                 {34.99, -83.01}, {35.01, -83.01}, {35.012, -82.995}};
+    std::vector<Edge> edges;
+    const auto road = [&](NodeID u, NodeID v, Weight w) {
+        edges.push_back({u, v, w});
+        edges.push_back({v, u, w});
+    };
+    for (NodeID v = 1; v <= 4; ++v) road(0, v, 5.0);
+    road(0, 5, 6.0);
+    road(5, 1, 7.0);
+    std::vector<uint32_t> offsets(coords.size() + 1, 0);
+    for (const auto& e : edges) ++offsets[e.source + 1];
+    for (std::size_t i = 1; i < offsets.size(); ++i) offsets[i] += offsets[i - 1];
+    std::vector<NodeID> targets(edges.size());
+    std::vector<Weight> lengths(edges.size());
+    auto pos = offsets;
+    for (const auto& e : edges) {
+        targets[pos[e.source]] = e.target;
+        lengths[pos[e.source]++] = e.weight;
+    }
+    const ArrayGraph g(std::move(offsets), std::move(targets), std::move(lengths), coords);
+    const auto ch = build_ch(g);
+
+    LocationFragilityConfig cfg;
+    cfg.center = {35.0, -83.0};
+    cfg.radius_meters = 5000;
+    cfg.angular_bins = 4;
+    cfg.strategy = SelectionStrategy::GREEDY_FRAGILITY;
+    cfg.removal_fraction = 0.2f;  // one of the five roads on shortest paths
+    const auto risk = [&](double a, double b, double c) {
+        cfg.isolation_weights = {a, b, c};
+        return location_fragility(g, ch, cfg).curve[1].mean_isolation_risk;
+    };
+    // The greedy strategy removes the road that scores worst under the weights in use.
+    CHECK_THAT(risk(1, 0, 0), WithinAbs(1.0 / 5, 1e-12));      // cut off one of five places
+    // Losing 0-1 makes that trip 13/5; losing 0-5 makes that one 12/6. Mean ratio over five places.
+    CHECK_THAT(risk(0, 1, 0), WithinAbs(((13.0 / 5 + 4) / 5 - 1) / 5, 1e-12));
+    CHECK_THAT(risk(0, 0, 1), WithinAbs(1.0 / 4, 1e-12));      // one sector of four
+    CHECK_THAT(risk(1, 0, 3), WithinAbs(0.25 / 5 + 0.75 / 4, 1e-12));
+    // Only proportions matter, and the defaults are 0.5 / 0.3 / 0.2.
+    const double by_default = [&] {
+        cfg.isolation_weights = {};
+        return location_fragility(g, ch, cfg).curve[1].mean_isolation_risk;
+    }();
+    CHECK_THAT(by_default, WithinAbs(0.5 / 5 + 0.2 / 4, 1e-12));
+    CHECK(risk(0.5, 0.3, 0.2) == by_default);
+    CHECK(risk(5, 3, 2) == by_default);
+}
+
+TEST_CASE("Isolation weights: invalid weights are rejected", "[isolation_weights]") {
+    const auto g = make_coord_grid(5, 5);
+    const auto ch = build_ch(g);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    for (const IsolationWeights& w :
+         {IsolationWeights{-0.1, 0.5, 0.6}, IsolationWeights{0, 0, 0}, IsolationWeights{nan, 1, 1},
+          IsolationWeights{1, inf, 1}}) {
+        LocationFragilityConfig cfg;
+        cfg.center = {35.02, -82.98};
+        cfg.isolation_weights = w;
+        CHECK_THROWS_AS(location_fragility(g, ch, cfg), std::invalid_argument);
+        TileConfig tiles;
+        tiles.min_lat = 35.0; tiles.max_lat = 35.04;
+        tiles.min_lon = -83.0; tiles.max_lon = -82.96;
+        tiles.tile_size_meters = 1000;
+        tiles.location_config = cfg;
+        CHECK_THROWS_AS(tiled_fragility_analysis(g, ch, tiles), std::invalid_argument);
     }
 }

@@ -20,9 +20,32 @@ struct CountyFragilityWeights {
     double fragility_weight = 0.20;          // sampled route fragility
 };
 
+/// A sample count that remembers whether the caller chose it. Reads and assigns like a uint32_t.
+class SampleCount {
+public:
+    /// An unset count that reads as `fallback`.
+    static constexpr SampleCount unset(uint32_t fallback) { return SampleCount(fallback, false); }
+
+    constexpr SampleCount(uint32_t value) : value_(value), is_set_(true) {}  // NOLINT: implicit
+
+    constexpr operator uint32_t() const { return value_; }  // NOLINT: implicit
+    constexpr bool is_set() const { return is_set_; }
+
+private:
+    constexpr SampleCount(uint32_t value, bool is_set) : value_(value), is_set_(is_set) {}
+    uint32_t value_;
+    bool is_set_;
+};
+
 struct CountyFragilityConfig {
     Polygon boundary;
-    uint32_t betweenness_samples = 0;   // 0 = exact
+
+    /// Source nodes sampled for `CountyFragilityResult::betweenness`; 0 = exact. Exact betweenness is
+    /// most of the running time on large areas, and `composite_index` does not use it.
+    ///
+    /// `progressive_fragility` with GREEDY_BETWEENNESS also ranks roads by this setting, and there the
+    /// choice of roads depends on it, so it stays exact unless you assign a value.
+    SampleCount betweenness_samples = SampleCount::unset(100);
     uint32_t od_sample_count = 100;     // O-D pairs for route fragility sampling
     uint64_t seed = 42;
     CountyFragilityWeights weights;     // composite scoring weights

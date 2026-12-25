@@ -57,7 +57,7 @@ def main(pbf_path: str, geojson_path: str):
         cfg = gravel.CountyFragilityConfig()
         cfg.boundary = r.boundary
         cfg.od_sample_count = 20
-        cfg.betweenness_samples = 100  # exact betweenness (0) takes minutes at county size
+        # betweenness_samples defaults to 100; exact (0) takes minutes at county size
         cfg.seed = 42
 
         result = gravel.county_fragility_index(graph, ch, idx, cfg)

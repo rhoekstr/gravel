@@ -669,7 +669,14 @@ PYBIND11_MODULE(_gravel, m) {
     py::class_<CountyFragilityConfig>(m, "CountyFragilityConfig")
         .def(py::init<>())
         .def_readwrite("boundary", &CountyFragilityConfig::boundary)
-        .def_readwrite("betweenness_samples", &CountyFragilityConfig::betweenness_samples)
+        .def_property("betweenness_samples",
+                      [](const CountyFragilityConfig& c) {
+                          return static_cast<uint32_t>(c.betweenness_samples);
+                      },
+                      [](CountyFragilityConfig& c, uint32_t n) { c.betweenness_samples = n; },
+                      "Source nodes sampled for the betweenness scores (default 100; 0 = exact). The "
+                      "composite does not use them. progressive_fragility with GREEDY_BETWEENNESS "
+                      "ranks roads by exact betweenness unless you assign a value here.")
         .def_readwrite("od_sample_count", &CountyFragilityConfig::od_sample_count)
         .def_readwrite("seed", &CountyFragilityConfig::seed)
         .def_readwrite("weights", &CountyFragilityConfig::weights)
@@ -809,6 +816,23 @@ PYBIND11_MODULE(_gravel, m) {
         .value("GREEDY_BETWEENNESS", SelectionStrategy::GREEDY_BETWEENNESS)
         .value("MONTE_CARLO", SelectionStrategy::MONTE_CARLO);
 
+    py::class_<IsolationWeights>(m, "IsolationWeights",
+        "How much each part of the isolation risk counts. Only the proportions matter. Raises "
+        "ValueError on use if a weight is negative or all are zero.")
+        .def(py::init([](double disconnection, double distance_inflation, double coverage_gap) {
+                 return IsolationWeights{disconnection, distance_inflation, coverage_gap};
+             }),
+             py::arg("disconnection") = 0.5, py::arg("distance_inflation") = 0.3,
+             py::arg("coverage_gap") = 0.2)
+        .def_readwrite("disconnection", &IsolationWeights::disconnection)
+        .def_readwrite("distance_inflation", &IsolationWeights::distance_inflation)
+        .def_readwrite("coverage_gap", &IsolationWeights::coverage_gap)
+        .def("__repr__", [](const IsolationWeights& w) {
+            return "IsolationWeights(disconnection=" + std::to_string(w.disconnection)
+                   + ", distance_inflation=" + std::to_string(w.distance_inflation)
+                   + ", coverage_gap=" + std::to_string(w.coverage_gap) + ")";
+        });
+
     py::class_<LocationFragilityConfig>(m, "LocationFragilityConfig")
         .def(py::init<>())
         .def_readwrite("center", &LocationFragilityConfig::center)
@@ -820,6 +844,8 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("monte_carlo_runs", &LocationFragilityConfig::monte_carlo_runs)
         .def_readwrite("betweenness_samples", &LocationFragilityConfig::betweenness_samples)
         .def_readwrite("seed", &LocationFragilityConfig::seed)
+        .def_readwrite("isolation_weights", &LocationFragilityConfig::isolation_weights,
+                       "IsolationWeights: balance of disconnection, distance inflation and coverage gap.")
         .def_readwrite("node_weights", &LocationFragilityConfig::node_weights,
                        "Weight per node of the graph (e.g. population), so isolation is measured over "
                        "people rather than intersections. Empty (default) counts every node once.");

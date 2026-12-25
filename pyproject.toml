@@ -52,8 +52,10 @@ classifiers = [
 
 [project.optional-dependencies]
 # numpy is a core dependency (see [project].dependencies); this extra adds the
-# heavier graph/geo integrations used by gravel.interop.
+# heavier graph/geo integrations used by gravel.interop, and pandas for the
+# results' to_frame() (geopandas already brings it in).
 interop = [
+    "pandas>=1.5",
     "networkx>=3.0",
     "geopandas>=0.14",
     "shapely>=2.0",

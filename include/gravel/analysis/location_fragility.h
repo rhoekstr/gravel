@@ -27,6 +27,18 @@
 
 namespace gravel {
 
+/// How much each part of the isolation risk counts. Only the proportions matter: the weights are
+/// divided by their sum, so the risk stays in [0, 1]. The defaults are a judgment (see
+/// docs/PRD.md, DD-4); report them, and vary them if a conclusion depends on the balance.
+struct IsolationWeights {
+    double disconnection = 0.5;       ///< Share of places that can no longer be reached
+    double distance_inflation = 0.3;  ///< How much longer trips to the rest become
+    double coverage_gap = 0.2;        ///< Share of compass sectors with nowhere reachable
+
+    /// Throw std::invalid_argument if a weight is negative or not finite, or all are zero.
+    void validate() const;
+};
+
 struct LocationFragilityConfig {
     Coord center;
     double radius_meters = 80467.0;        ///< 50 miles default
@@ -63,6 +75,9 @@ struct LocationFragilityConfig {
     /// non-negative entries with a positive total, or `std::invalid_argument` is thrown. If nobody
     /// is within reach of the center the result has no curve and a risk of 0.
     std::vector<double> node_weights;
+
+    /// Balance between disconnection, distance inflation and coverage gap in the risk score.
+    IsolationWeights isolation_weights;
 };
 
 /// Per-k-level statistics on the isolation degradation curve.

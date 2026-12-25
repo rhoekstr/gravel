@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include "gravel/analysis/county_fragility.h"
+#include "gravel/analysis/progressive_fragility.h"
 #include "gravel/ch/contraction.h"
 #include "gravel/ch/shortcut_index.h"
+#include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -95,4 +98,76 @@ TEST_CASE("County fragility - grid has no bridges", "[county_fragility]") {
 
     auto result = county_fragility_index(grid, ch, idx, config);
     REQUIRE(result.bridges.bridges.empty());
+}
+
+// --- betweenness_samples default ---
+
+namespace {
+
+// A 12×12 grid: more than 100 nodes, so sampling matters.
+ArrayGraph make_uneven_grid() {
+    const NodeID k = 12;
+    std::vector<uint32_t> offsets = {0};
+    std::vector<NodeID> targets;
+    std::vector<Weight> weights;
+    std::vector<Coord> coords;
+    for (NodeID r = 0; r < k; ++r)
+        for (NodeID c = 0; c < k; ++c) {
+            const NodeID u = r * k + c;
+            coords.push_back({35.0 + 0.001 * r, -83.0 + 0.001 * c});
+            const auto road = [&](NodeID v) {
+                targets.push_back(v);
+                // Irrational lengths: with tied routes, scores are sums of fractions whose rounding
+                // (and so the order of near-equal roads) depends on thread timing.
+                const double x = std::sqrt(2.0 + std::min(u, v) * 7 + std::max(u, v) * 313);
+                weights.push_back(1.0 + x - std::floor(x));
+            };
+            if (r > 0) road(u - k);
+            if (c > 0) road(u - 1);
+            if (c + 1 < k) road(u + 1);
+            if (r + 1 < k) road(u + k);
+            offsets.push_back(static_cast<uint32_t>(targets.size()));
+        }
+    return ArrayGraph(std::move(offsets), std::move(targets), std::move(weights), std::move(coords));
+}
+
+const Polygon GRID_BOX{{{34.9, -83.1}, {35.1, -83.1}, {35.1, -82.9}, {34.9, -82.9}, {34.9, -83.1}}};
+
+}  // namespace
+
+TEST_CASE("County fragility: sampled betweenness is the default and leaves the composite alone",
+          "[county]") {
+    const auto g = make_uneven_grid();
+    const auto ch = build_ch(g);
+    const ShortcutIndex idx(ch);
+    CountyFragilityConfig cfg;
+    cfg.boundary = GRID_BOX;
+    CHECK(cfg.betweenness_samples == 100u);
+    CHECK_FALSE(cfg.betweenness_samples.is_set());
+    const auto sampled = county_fragility_index(g, ch, idx, cfg);
+    CHECK(sampled.betweenness.sources_used == 100);
+
+    cfg.betweenness_samples = 0;
+    CHECK(cfg.betweenness_samples.is_set());
+    const auto exact = county_fragility_index(g, ch, idx, cfg);
+    CHECK(exact.betweenness.sources_used == g.node_count());
+    CHECK(exact.composite_index == sampled.composite_index);
+    CHECK(exact.betweenness.edge_scores != sampled.betweenness.edge_scores);
+}
+
+TEST_CASE("County fragility: greedy betweenness elimination stays exact unless told otherwise",
+          "[county]") {
+    const auto g = make_uneven_grid();
+    const auto ch = build_ch(g);
+    const ShortcutIndex idx(ch);
+    ProgressiveFragilityConfig cfg;
+    cfg.base_config.boundary = GRID_BOX;
+    cfg.selection_strategy = SelectionStrategy::GREEDY_BETWEENNESS;
+    cfg.k_max = 25;
+    const auto by_default = progressive_fragility(g, ch, idx, cfg).removal_sequence;
+    cfg.base_config.betweenness_samples = 0;
+    CHECK(progressive_fragility(g, ch, idx, cfg).removal_sequence == by_default);
+    // Assigning the same number the default reads as is a choice, and is respected.
+    cfg.base_config.betweenness_samples = 100;
+    CHECK(progressive_fragility(g, ch, idx, cfg).removal_sequence != by_default);
 }

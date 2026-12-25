@@ -74,7 +74,8 @@ struct ProgressiveFragilityConfig {
     RecomputeMode recompute_mode = RecomputeMode::FULL_RECOMPUTE;
 
     // --- Greedy betweenness options ---
-    /// If non-null, skip betweenness recomputation and use these scores.
+    /// If non-null, skip betweenness recomputation and use these scores. When they come from
+    /// `county_fragility_index`, run that with `betweenness_samples = 0`: its default is a sample.
     const BetweennessResult* precomputed_betweenness = nullptr;
 
     // --- Threshold detection ---

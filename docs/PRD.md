@@ -295,7 +295,8 @@ isolation_risk = 0.5 * disconnected_fraction
                + 0.2 * coverage_gap
 ```
 Weights chosen empirically to rank Swain County and Bryson City as intuitively "more fragile" than
-Asheville. Formula is a single source of truth in `composite_formula.h`.
+Asheville. Since 3.2 they are defaults, not constants: `LocationFragilityConfig.isolation_weights`
+(`IsolationWeights` in `location_fragility.h`) is the single source of truth.
 
 ### DD-5: Graph coarsening for inter-county
 For inter-county analysis, we coarsen the graph (one node per county) into a `ReducedGraph` rather

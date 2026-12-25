@@ -48,6 +48,8 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
 ```{eval-rst}
 .. autoclass:: LocationFragilityConfig
     :members:
+.. autoclass:: IsolationWeights
+    :members:
 .. autoclass:: LocationKLevel
     :members:
 .. autoclass:: LocationFragilityResult
@@ -129,6 +131,26 @@ The `gravel` package exposes the full C++ library via pybind11 bindings.
 .. autoclass:: RecomputeMode
     :members:
 ```
+
+### Edge and Stochastic Fragility
+
+```{eval-rst}
+.. autoclass:: EdgeFragilityConfig
+    :members:
+.. autoclass:: EdgeFragilityResult
+    :members:
+.. autofunction:: edge_fragility
+.. autoclass:: StochasticFragilityConfig
+    :members:
+.. autoclass:: StochasticFragilityResult
+    :members:
+.. autofunction:: stochastic_fragility
+```
+
+### Results as DataFrames
+
+Location, progressive, county, edge, stochastic and tiled results have a `to_frame()` method that returns
+a pandas DataFrame (`pip install gravel-fragility[interop]`). See `REFERENCE.md` for the columns.
 
 ## Network Analysis
 

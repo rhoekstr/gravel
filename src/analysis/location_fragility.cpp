@@ -12,6 +12,7 @@
 #include <memory>
 #include <numeric>
 #include <random>
+#include <stdexcept>
 #include <unordered_set>
 #include <limits>
 #include <vector>
@@ -95,6 +96,7 @@ struct Targets {
     // miss thinly populated sectors, which would read as cut off, so coverage looks at all of them.
     std::vector<std::vector<uint32_t>> populated_by_sector;
     uint32_t angular_bins = 8;
+    IsolationWeights score_weights;  // already divided by their sum
 };
 
 // Compute isolation risk from distances to sampled target nodes only.
@@ -165,9 +167,9 @@ IsolationScore compute_isolation(
     }
     score.coverage_gap = 1.0 - static_cast<double>(sectors_reachable) / angular_bins;
 
-    score.isolation_risk = 0.5 * score.disconnected_frac +
-                           0.3 * score.distance_inflation +
-                           0.2 * score.coverage_gap;
+    score.isolation_risk = targets.score_weights.disconnection * score.disconnected_frac +
+                           targets.score_weights.distance_inflation * score.distance_inflation +
+                           targets.score_weights.coverage_gap * score.coverage_gap;
     score.isolation_risk = std::clamp(score.isolation_risk, 0.0, 1.0);
 
     score.per_bin_inflation.resize(angular_bins, 0.0);
@@ -268,7 +270,23 @@ void sample_by_weight(const std::vector<uint32_t>& candidates, const std::vector
     }
 }
 
+IsolationWeights normalized(const IsolationWeights& w) {
+    const double total = w.disconnection + w.distance_inflation + w.coverage_gap;
+    return {w.disconnection / total, w.distance_inflation / total, w.coverage_gap / total};
+}
+
 }  // namespace
+
+void IsolationWeights::validate() const {
+    double total = 0.0;
+    for (double w : {disconnection, distance_inflation, coverage_gap}) {
+        if (!(w >= 0.0) || !std::isfinite(w))
+            throw std::invalid_argument("isolation_weights must be finite and non-negative");
+        total += w;
+    }
+    if (!(total > 0.0) || !std::isfinite(total))
+        throw std::invalid_argument("isolation_weights must have a positive, finite total");
+}
 
 LocationFragilityResult location_fragility(
     const ArrayGraph& graph,
@@ -278,6 +296,7 @@ LocationFragilityResult location_fragility(
     LocationFragilityResult result;
     result.strategy_used = config.strategy;
     internal::check_node_weights(config.node_weights, graph.node_count(), "location_fragility");
+    config.isolation_weights.validate();
 
     // Step 1: Find source node
     NodeID source = find_nearest_node(graph, config.center);
@@ -355,6 +374,7 @@ LocationFragilityResult location_fragility(
     std::shuffle(reachable_nodes.begin(), reachable_nodes.end(), sample_rng);
     Targets targets;
     targets.angular_bins = config.angular_bins;
+    targets.score_weights = normalized(config.isolation_weights);
     if (config.node_weights.empty()) {
         uint32_t sample_count = std::min(config.sample_count,
                                           static_cast<uint32_t>(reachable_nodes.size()));

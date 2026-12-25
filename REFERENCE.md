@@ -780,7 +780,7 @@ All sub-metrics are normalized to [0, 1]. Higher composite index = more fragile.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `boundary` | `Polygon` | (required) | Geographic polygon defining the county/region. |
-| `betweenness_samples` | `uint32_t` | `0` | Betweenness source samples. 0 = exact. |
+| `betweenness_samples` | `SampleCount` (reads and assigns as `uint32_t`) | `100` | Source nodes sampled for `betweenness`; 0 = exact, which was the default before 3.2 and dominates the running time on large areas. `composite_index` does not use betweenness, so it is the same either way. Exception: `progressive_fragility` with `GREEDY_BETWEENNESS` ranks roads by this setting, and stays exact unless you assign a value. |
 | `od_sample_count` | `uint32_t` | `100` | O-D pairs for route fragility sampling. |
 | `seed` | `uint64_t` | `42` | Random seed. |
 | `weights` | `CountyFragilityWeights` | (see above) | Composite scoring weights. |
@@ -896,6 +896,7 @@ Defined in `gravel/analysis/location_fragility.h`. Measures isolation risk for a
 | `monte_carlo_runs` | `uint32_t` | `20` | MC trials (MONTE_CARLO only). |
 | `betweenness_samples` | `uint32_t` | `100` | Betweenness sample sources (GREEDY_BETWEENNESS only). |
 | `seed` | `uint64_t` | `42` | Random seed. |
+| `isolation_weights` | `IsolationWeights` | 0.5 / 0.3 / 0.2 | Balance of the three parts of the risk score (see Composite Score Formula). |
 | `node_weights` | `vector<double>` | empty | Weight per node of `graph` (population, jobs, …). Empty = every node counts once. See below. |
 
 **Counting people instead of intersections (`node_weights`).** With weights set, the disconnected share
@@ -966,6 +967,17 @@ normalized_inflation = (inflation - 1) / 5
 coverage_gap = 1 - (sectors_reachable / angular_bins)
 
 isolation_risk = 0.5 * disconnected_frac + 0.3 * normalized_inflation + 0.2 * coverage_gap
+```
+
+The three weights are `config.isolation_weights`, an `IsolationWeights{disconnection,
+distance_inflation, coverage_gap}`. Only their proportions matter: they are divided by their sum, so the
+risk stays in [0, 1]. `std::invalid_argument` (`ValueError`) if one is negative or not finite, or all are
+zero. The defaults are a judgment (chosen so that Swain County and Bryson City rank as more fragile than
+Asheville), so report them and vary them if a conclusion depends on the balance. The greedy-fragility strategy picks roads by this score, so changing the weights
+can change which roads it removes.
+
+```python
+cfg.isolation_weights = gravel.IsolationWeights(disconnection=1, distance_inflation=0, coverage_gap=0)
 ```
 
 ### Performance
@@ -1544,7 +1556,7 @@ Full county-level fragility analysis.
 gravel county-fragility --graph <.gravel.meta> --ch <.gravel.ch>
                         --polygon <geojson>
     [--samples <n>]              O-D sample count (default: 100)
-    [--betweenness-samples <n>]  Betweenness sources, 0=exact (default: 0)
+    [--betweenness-samples <n>]  Betweenness sources, 0=exact (default: 100)
     [--seed <n>]                 Random seed (default: 42)
 ```
 
@@ -2489,7 +2501,7 @@ For K_max <= 5, `FULL_RECOMPUTE` is preferred for methodological defensibility.
 
 Removes edges in descending order of edge betweenness centrality (computed once at baseline, held fixed). Models failure concentrated on high-traffic corridors -- the edges most likely to experience wear, congestion-related closures, or prioritized repair delays.
 
-**Research application:** Answers "what happens when the most-used roads fail first?" Static ordering makes results interpretable and reproducible: the same edges are always removed in the same order, enabling cross-subgraph comparison. If a `BetweennessResult` is already available from a prior `county_fragility_index` call, pass it via `precomputed_betweenness` to skip recomputation.
+**Research application:** Answers "what happens when the most-used roads fail first?" Static ordering makes results interpretable and reproducible: the same edges are always removed in the same order, enabling cross-subgraph comparison. If a `BetweennessResult` is already available from a prior `county_fragility_index` call, pass it via `precomputed_betweenness` to skip recomputation; make that call with `betweenness_samples = 0`, since the county default is a sample. The ranking itself is exact unless you assign `base_config.betweenness_samples`.
 
 #### MONTE_CARLO -- Stochastic Random Failure (Recommended)
 
@@ -3543,6 +3555,27 @@ G = interop.to_networkx(g, metadata=md)        # NetworkX DiGraph with highway/l
 gdf = interop.to_geodataframe(g, metadata=md)  # GeoDataFrame; gdf.explore() -> interactive map
 g2 = interop.from_geodataframe(gdf, weight="weight")
 ```
+
+### 31.5 Results as DataFrames (`to_frame()`, 3.2)
+
+Needs pandas (`pip install gravel-fragility[interop]`), imported only when one of these is called.
+
+| Method | One row per | Columns |
+|--------|-------------|---------|
+| `LocationFragilityResult.to_frame()` | edges removed, `k` from 0 up (whichever way `curve` runs) | `k`, `mean_isolation_risk`, `std_isolation_risk`, `p50`, `p90`, `runs`, `removed_source`, `removed_target` |
+| `ProgressiveFragilityResult.to_frame()` | edges removed, `k` from 0 up | `k`, `mean_composite`, `std_composite`, `p25`, `p50`, `p75`, `p90`, `iqr`, `fraction_disconnected`, `removed_source`, `removed_target` |
+| `CountyFragilityResult.to_frame()` | result (a single row, to `pd.concat` across counties) | the scores, `fragility_p*`, `bridge_count`, `entry_point_count`, subgraph size |
+| `EdgeFragilityResult.to_frame(graph)` | directed edge | `source`, `target`, `weight`, `fragility_ratio`, `replacement_distance`, `is_bridge`, `stranded_count` |
+| `StochasticFragilityResult.to_frame()` | Monte Carlo run | `run`, `mean_inflation`, `disconnected_fraction` |
+| `StochasticFragilityResult.edge_frame(graph)` | directed edge | `source`, `target`, `weight`, `failure_frequency` |
+| `TiledFragilityResult.to_frame()` | tile | `row` (south to north), `col` (west to east), `lat`, `lon`, and each tile's location scores |
+
+- Edge frames follow `Graph.to_coo()` order. Pass the graph the analysis ran on; a different edge count
+  raises `ValueError`.
+- Infinite values are kept: a bridge's `fragility_ratio`, or the inflation of a run that cut off every
+  pair.
+- What a strategy does not produce is missing, not zero: spreads for the greedy strategies, removed edges
+  for Monte Carlo.
 
 ---
 

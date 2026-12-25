@@ -16,7 +16,7 @@ int cmd_county_fragility(int argc, char* argv[]) {
                   << "                              --polygon <geojson>\n\n"
                   << "Options:\n"
                   << "  --samples              O-D sample count (default: 100)\n"
-                  << "  --betweenness-samples  Betweenness source samples, 0=exact (default: 0)\n"
+                  << "  --betweenness-samples  Betweenness source samples, 0=exact (default: 100)\n"
                   << "  --seed                 Random seed (default: 42)\n\n"
                   << "Output: JSON with composite index, bridges, betweenness, algebraic\n"
                   << "        connectivity, Kirchhoff index, accessibility score.\n";

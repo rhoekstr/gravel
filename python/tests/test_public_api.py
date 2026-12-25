@@ -217,3 +217,55 @@ def test_custom_hazard_polygons_are_public(town):
     src, tgt, _ = g.to_coo()
     inside = np.isin(src, [0, 1]) & np.isin(tgt, [0, 1])
     np.testing.assert_allclose(probs, np.where(inside, 0.7, 0.01))
+
+
+def test_county_betweenness_default():
+    cfg = gravel.CountyFragilityConfig()
+    assert cfg.betweenness_samples == 100
+    cfg.betweenness_samples = 0
+    assert cfg.betweenness_samples == 0
+
+    # 144 nodes, so 100 sources are a sample. Lengths are random: no tied routes.
+    k = 12
+    ids = np.arange(k * k).reshape(k, k)
+    u = np.concatenate([ids[:, :-1].ravel(), ids[:-1].ravel()])
+    v = np.concatenate([ids[:, 1:].ravel(), ids[1:].ravel()])
+    w = 1 + np.random.default_rng(1).random(len(u))
+    coords = np.array([(35 + 0.001 * r, -83 + 0.001 * c) for r in range(k) for c in range(k)])
+    g = gravel.Graph.from_coo(
+        k * k, np.concatenate([u, v]).astype(np.uint32), np.concatenate([v, u]).astype(np.uint32),
+        np.concatenate([w, w]), coords,
+    )
+    ch = gravel.build_ch(g)
+
+    def removals(**kw):
+        p = gravel.ProgressiveFragilityConfig()
+        p.base_config = _county(**kw)
+        p.selection_strategy = gravel.SelectionStrategy.GREEDY_BETWEENNESS
+        p.k_max = 25
+        return gravel.progressive_fragility(g, ch, gravel.ShortcutIndex(ch), p).removal_sequence
+
+    # The greedy strategy stays exact unless a value is assigned, even if it is the default's.
+    assert removals() == removals(betweenness_samples=0)
+    assert removals() != removals(betweenness_samples=100)
+
+
+def test_isolation_weights(town):
+    g, ch, _ = town
+
+    def risk(weights=None):
+        cfg = gravel.LocationFragilityConfig()
+        cfg.center = gravel.Coord(35.035, -82.965)
+        cfg.radius_meters = 20000
+        cfg.removal_fraction = 0.5
+        if weights is not None:
+            cfg.isolation_weights = weights
+        return gravel.location_fragility(g, ch, cfg).isolation_risk
+
+    parts = [risk(gravel.IsolationWeights(*w)) for w in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    assert risk() == pytest.approx(np.dot([0.5, 0.3, 0.2], parts))
+    assert risk(gravel.IsolationWeights()) == risk()
+    assert risk(gravel.IsolationWeights(disconnection=5, distance_inflation=3, coverage_gap=2)) == risk()
+    for bad in ((-1, 1, 1), (0, 0, 0)):
+        with pytest.raises(ValueError, match="isolation_weights"):
+            risk(gravel.IsolationWeights(*bad))
