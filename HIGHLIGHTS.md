@@ -3,6 +3,13 @@
 The big steps, newest first. Every change, fix and upgrade note is in the
 [changelog](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md).
 
+## 4.1: Bridges that stay open (December 2026)
+
+- **A flood no longer has to close every bridge.** Tell Gravel which roads are elevated, straight from OpenStreetMap, and only
+  the ground-level road floods. In central Asheville that is the difference between losing about 80% of trips and losing
+  under half.
+- **It holds up on simplified maps**, where one road can be part bridge and part riverbank.
+
 ## 4.0: Realistic by default (December 2026)
 
 - **The realistic answer is now the standard one.** Hazard zones close every road that crosses them, and both directions of a

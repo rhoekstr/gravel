@@ -17,7 +17,8 @@ or cut one from a state extract with ``osmium extract --bbox``. Then::
     python examples/python/08_asheville_flood_dashboard.py asheville.osm asheville_flood.html
 
 ``--severe`` closes more flooded roads than the library's default rates, and ``--debris P`` adds a chance P of closure on every road outside the flood zones (storm debris). Both
-are assumptions of the scenario, not measured rates. FEMA's server drops connections now and then;
+are assumptions of the scenario, not measured rates. Road bridges over a flood zone stay open;
+``--flood-bridges`` closes them like any other road there. FEMA's server drops connections now and then;
 ``--zones FILE`` reads flood zones saved earlier instead of downloading them.
 """
 
@@ -26,7 +27,7 @@ import argparse
 import gravel
 import numpy as np
 from gravel import viz
-from gravel.datasets import nfhl
+from gravel.datasets import nfhl, osm
 
 # A worse storm than nfhl.EVENT_CLOSURE assumes. Illustrative, like the defaults.
 SEVERE = {**nfhl.EVENT_CLOSURE, "A": 0.95, "AE": 0.95, nfhl.FIVE_HUNDRED_YEAR: 0.70}
@@ -63,6 +64,8 @@ def main() -> None:
                     help="assume a worse storm: 95%% of 100-year and 70%% of 500-year areas close")
     ap.add_argument("--debris", type=float, default=0.0,
                     help="closure probability for roads outside the flood zones (default 0)")
+    ap.add_argument("--flood-bridges", action="store_true",
+                    help="close bridges over a flood zone like any other road in it")
     ap.add_argument("--stages", type=int, default=50, help="animation steps (default 50)")
     ap.add_argument("--seed", type=int, default=1, help="random seed (default 1)")
     ap.add_argument("--limit", type=int, help="close at most this many roads")
@@ -72,9 +75,10 @@ def main() -> None:
     if not gravel.HAS_OSM:
         raise SystemExit("this example needs an OSM-enabled build (gravel.HAS_OSM is False)")
 
-    # 1. Roads -> simplified graph keeping real road geometry.
-    g = gravel.datasets.osm.load(args.roads)
+    # 1. Roads -> simplified graph keeping real road geometry, and which parts of it are bridges.
+    g, tags = osm.load_with_metadata(args.roads)
     cfg = gravel.SimplificationConfig()
+    cfg.elevated_edges = osm.elevated_edges(tags)
     cfg.emit_geometry = True
     cfg.estimate_degradation = False
     sres = gravel.simplify_graph(g, None, None, cfg)
@@ -97,9 +101,9 @@ def main() -> None:
     # 3. Closure probability (from the full-detail polygons), then a stochastic removal order with
     #    the most exposed roads first. A flooded road closes both ways, so the draw is per road.
     rates = SEVERE if args.severe else nfhl.EVENT_CLOSURE
-    #    BOTH_ENDPOINTS keeps bridges that only cross the river open; the default rule closes them.
-    in_zone = nfhl.edge_probabilities(sg, flood, zone_probabilities=rates,
-                                      rule=gravel.HazardRule.BOTH_ENDPOINTS)
+    shape = sres.edge_geometry
+    in_zone = nfhl.edge_probabilities(sg, flood, zone_probabilities=rates, geometry=shape,
+                                      elevated=None if args.flood_bridges else shape.elevated)
     probs = np.where(in_zone > 0, in_zone, args.debris)
     in_zone = in_zone > 0
     road = road_ids(sg)
@@ -123,7 +127,7 @@ def main() -> None:
     flood_map["geometry"] = flood.geometry.simplify(0.0002, preserve_topology=True)
     viz.dashboard_html(
         sg, failure_round, args.out,
-        edge_geometry=sres.edge_geometry,
+        edge_geometry=shape,
         hazard=flood_map, hazard_zone_field="FLD_ZONE",
         title=args.title,
     )
