@@ -4,7 +4,7 @@ Real output from running the Gravel fragility pipeline.
 
 ## `county_isolation_fragility.csv`
 
-Isolation risk scores for all **3,221 US counties** (including Alaska, Hawaii, Puerto Rico), generated December 2026 from the Gravel 3.2 development version and OpenStreetMap data from Geofabrik (downloaded December 24, 2026).
+Isolation risk scores for all **3,221 US counties** (including Alaska, Hawaii, Puerto Rico), generated December 2026 with Gravel 3.2.0 and OpenStreetMap data from Geofabrik (downloaded December 24, 2026).
 
 **How it was produced:**
 ```bash
