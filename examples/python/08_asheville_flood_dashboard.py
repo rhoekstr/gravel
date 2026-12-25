@@ -16,8 +16,8 @@ or cut one from a state extract with ``osmium extract --bbox``. Then::
 
     python examples/python/08_asheville_flood_dashboard.py asheville.osm asheville_flood.html
 
-``--debris P`` adds a chance P of closure on every road outside the flood zones (storm debris). It is
-an assumption of the scenario, not a measured rate. FEMA's server drops connections now and then;
+``--severe`` closes more flooded roads than the library's default rates, and ``--debris P`` adds a chance P of closure on every road outside the flood zones (storm debris). Both
+are assumptions of the scenario, not measured rates. FEMA's server drops connections now and then;
 ``--zones FILE`` reads flood zones saved earlier instead of downloading them.
 """
 
@@ -27,6 +27,9 @@ import gravel
 import numpy as np
 from gravel import viz
 from gravel.datasets import nfhl
+
+# A worse storm than nfhl.EVENT_CLOSURE assumes. Illustrative, like the defaults.
+SEVERE = {**nfhl.EVENT_CLOSURE, "A": 0.95, "AE": 0.95, nfhl.FIVE_HUNDRED_YEAR: 0.70}
 
 
 def road_ids(graph) -> np.ndarray:
@@ -56,6 +59,8 @@ def main() -> None:
     ap.add_argument("roads", nargs="?", default="asheville.osm")
     ap.add_argument("out", nargs="?", default="asheville_flood_dashboard.html")
     ap.add_argument("--zones", help="flood zones saved earlier (any file geopandas reads)")
+    ap.add_argument("--severe", action="store_true",
+                    help="assume a worse storm: 95%% of 100-year and 70%% of 500-year areas close")
     ap.add_argument("--debris", type=float, default=0.0,
                     help="closure probability for roads outside the flood zones (default 0)")
     ap.add_argument("--stages", type=int, default=50, help="animation steps (default 50)")
@@ -86,12 +91,15 @@ def main() -> None:
         flood, _ = nfhl.fetch((float(coords[:, 1].min()), float(coords[:, 0].min()),
                                float(coords[:, 1].max()), float(coords[:, 0].max())))
     flood["FLD_ZONE"] = nfhl.zone_codes(flood)  # name 500-year areas, so the map colors them
+    flood = flood[flood["FLD_ZONE"].isin(nfhl.EVENT_CLOSURE)]  # leave out minimal-hazard areas
     print(f"FEMA NFHL zones: {len(flood)}  ({flood['FLD_ZONE'].value_counts().to_dict()})")
 
     # 3. Closure probability (from the full-detail polygons), then a stochastic removal order with
     #    the most exposed roads first. A flooded road closes both ways, so the draw is per road.
-    probs = nfhl.edge_probabilities(sg, flood, baseline=args.debris)
-    in_zone = nfhl.edge_probabilities(sg, flood) > 0
+    rates = SEVERE if args.severe else nfhl.EVENT_CLOSURE
+    in_zone = nfhl.edge_probabilities(sg, flood, zone_probabilities=rates)
+    probs = np.where(in_zone > 0, in_zone, args.debris)
+    in_zone = in_zone > 0
     road = road_ids(sg)
     road_probs = np.zeros(road.max() + 1)
     np.maximum.at(road_probs, road, probs)
