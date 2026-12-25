@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Data
+- **Neighboring-county table recomputed** with December 2026 road data and the 3.2 fixes: 8,551 pairs. Its README now says
+  how much the travel times vary with the random seed.
+
 ### Changed (breaking)
 - **Hazard zones now close every road that crosses them.** `HazardRule.INTERSECTS` is the default everywhere a rule is
   accepted. It also flags bridges over a flood zone, which can

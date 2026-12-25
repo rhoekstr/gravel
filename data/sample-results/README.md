@@ -94,14 +94,29 @@ This creates:
 
 ## `inter_county_fragility.csv`
 
-Inter-county fragility for **8,547 adjacent county pairs** (including 1,082 cross-state pairs), generated April 2026 using the adjacency-driven pipeline.
+Inter-county fragility for **8,551 adjacent county pairs** (including 1,084 cross-state pairs), generated December 2026 with the inter-region code in Gravel 3.2.0 and OpenStreetMap data from Geofabrik (downloaded December 24, 2026).
 
 **How it was produced:**
 ```bash
 python scripts/national_inter_county.py --mc-runs 10 --k-max 20
 ```
 
-**Runtime:** ~22 hours on an Apple M-series laptop.
+**Runtime:** about 7 hours on a 10-core Apple M4 laptop with 24 GB of memory, using fewer threads on the largest states so
+they fit in memory.
+
+**What changed from the April 2026 table:**
+- **Roads stay closed until both directions reopen**, and travel to and from the border is measured separately in each
+  direction. Partly closed borders therefore score as more fragile: pairs joined by a single two-way road went from 0.333 to
+  0.667 in `auc_disconnection`. Fully closed results are measured the same way as before.
+- **`restored_minutes` now matches `baseline_minutes` for every pair.** In April, 595 pairs didn't match.
+- **Newer road data.** Don't read a pair's change since April as a change in its roads.
+
+**How precise the travel times are:** each county is represented by its busiest intersection, estimated from 500 sampled
+starting points. A different random sample can pick a different intersection. Repeating three states with other seeds
+moved the typical pair's `baseline_minutes` by less than 1% in New Hampshire and Vermont and about 6% in West Virginia,
+where one pair in ten moved by 40% or more. The number of pairs that can be cut off didn't change. Use the table to find
+fragile borders, not to compare small differences in minutes. A `baseline_minutes` near zero means the two representative
+intersections sit next to each other, which makes `auc_inflation` extreme.
 
 ### Schema
 
@@ -122,21 +137,21 @@ python scripts/national_inter_county.py --mc-runs 10 --k-max 20
 ### Key findings
 
 **Most fragile connections (highest disconnection risk):**
-- Anchorage → Kenai Peninsula, AK (auc_disc=0.333, only 2 shared edges)
-- Dorchester → Wicomico, MD (auc_disc=0.200, Eastern Shore with limited crossings)
-- Mountain/island counties dominate the top fragile list
+- Anchorage and Kenai Peninsula, AK, and Yukon-Koyukuk and North Slope, AK (0.667, one two-way road each)
+- Dorchester and Wicomico, MD (0.440, four border edges on the Eastern Shore)
+- Kent and Cecil, MD (0.371) and Allegany and Washington, MD (0.282)
+- Cook and Lake, MN (0.274)
 
-**Most redundant connections:**
-- West Virginia, Oklahoma, Texas pairs with 20-28 shared border edges
-- Grid road networks (Plains states) have substantial redundancy
+**Most pairs hold together:** only 14 of 8,551 lost their connection in any trial with up to 20 border edges closed.
+The rest get slower rather than cut off.
 
 ### Cross-state pair handling
 
-1,082 of the 8,547 pairs (~13%) cross a state border. These are captured by the
+1,084 of the 8,551 pairs (~13%) cross a state border. These are captured by the
 adjacency-driven pipeline which merges the relevant state OSM PBFs with
 `osmium merge` before running the analysis. Examples:
 
-- 27 AL/GA pairs (Chattahoochee River border)
-- 22 GA/SC pairs (Savannah River)
-- 19 FL/GA pairs
-- 9 FL/AL pairs (Perdido River, Gulf Coast)
+- 24 AL/GA pairs (Chattahoochee River border)
+- 19 GA/SC pairs (Savannah River)
+- 17 FL/GA pairs
+- 10 FL/AL pairs (Perdido River, Gulf Coast)

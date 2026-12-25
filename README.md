@@ -195,7 +195,7 @@ regression gate is refreshed separately via `gravel_perf`.
 
 At-scale benchmarks:
 - **National per-county isolation fragility** (3,221 counties, 60 Monte Carlo runs each): about 2.5 hours
-- **National inter-county fragility** (8,547 adjacent pairs incl. cross-state): ~22 hours
+- **National inter-county fragility** (8,551 adjacent pairs incl. cross-state): about 7 hours
 
 ## Documentation
 
