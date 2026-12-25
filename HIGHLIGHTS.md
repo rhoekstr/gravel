@@ -3,6 +3,13 @@
 The big steps, newest first. Every change, fix and upgrade note is in the
 [changelog](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md).
 
+## 4.0: Realistic by default (December 2026)
+
+- **The realistic answer is now the standard one.** Hazard zones close every road that crosses them, and both directions of a
+  road close together, with nothing to switch on.
+- **Steadier scores at the same speed.** Location scores average three times as many simulated disruptions.
+- **Documentation you can rely on.** The full Python reference is online, and automated tests keep it matched to the code.
+
 ## 3.2: Realistic hazards, scored by people (December 2026)
 
 - **Measure who gets cut off, not just which intersections.** Weight any isolation score by population, jobs or whatever matters

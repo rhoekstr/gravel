@@ -18,7 +18,7 @@ Quick start::
     result = q.route(0, 9999)
     print(f"Distance: {result.distance}, Path length: {len(result.path)}")
 
-    # Location fragility (Dijkstra + IncrementalSSSP, ~2s on real data)
+    # Location fragility (Dijkstra + IncrementalSSSP)
     cfg = gravel.LocationFragilityConfig()
     cfg.center = gravel.Coord(35.398, -83.218)
     cfg.radius_meters = 80467  # 50 miles
@@ -284,7 +284,7 @@ from . import (  # noqa: E402
 )
 from .datasets._hazard import hazard_edge_probabilities  # noqa: E402
 
-__version__ = "3.2.0"
+__version__ = "4.0.0"
 
 __all__ = [
     # Feature flags

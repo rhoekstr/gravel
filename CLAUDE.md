@@ -4,7 +4,7 @@ The single reference for working in this repository — what Gravel is, its arch
 invariants, and how to build/test it. **Canonical, version-controlled copy.** Keep it in sync with
 the code (and with `REFERENCE.md` / `CHANGELOG.md` / `docs/PRD.md`).
 
-> Gravel is **published** on PyPI (`gravel-fragility`; current **3.2.0**). Changes here ship to real
+> Gravel is **published** on PyPI (`gravel-fragility`; current **4.0.0**). Changes here ship to real
 > users — preserve the public API and the wheel build, or bump versions deliberately. (conda-forge is
 > stale/unmaintained — PyPI is the only live channel.)
 
@@ -31,7 +31,7 @@ Full rationale in [`docs/PRD.md`](docs/PRD.md) → "Architecture Overview".
 A C++20 library (with Python bindings) that computes how vulnerable road/infrastructure networks are
 to edge failures — *"how isolated does this place become when N% of its roads fail?"* Built on
 **contraction hierarchies** for fast shortest paths plus a Dijkstra / incremental-SSSP pipeline for
-edge-removal analysis. ~2s isolation fragility on a 200K-node county graph. Apache-2.0. Dual purpose:
+edge-removal analysis. Isolation fragility takes well under a second on a 200K-node county graph. Apache-2.0. Dual purpose:
 a network-fragility research tool and a workforce-planning resource (Awry Labs). (Originally a
 disaster-sociology dissertation covariate; that tie ended with a null result — it's a general tool now.)
 

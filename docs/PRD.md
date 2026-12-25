@@ -1,6 +1,6 @@
 # Gravel — Product Requirements Document
 
-**Reflects Gravel 3.2.0.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-25
+**Reflects Gravel 4.0.0.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-25
 
 ## Executive Summary
 
@@ -10,7 +10,7 @@ replacement-path fragility analysis to produce composite isolation scores for ge
 supporting disaster-preparedness research, infrastructure planning, and transportation-equity
 analysis.
 
-Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **3.2.0**, Apache-2.0.
+Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **4.0.0**, Apache-2.0.
 (conda-forge is not a current channel; the feedstock is out of date — install via pip.) It is
 deliberately **dual-purpose**:
 
@@ -62,7 +62,7 @@ counties, states, and regions.
 5. **Directional analysis** — reveal asymmetric vulnerability (e.g., a coastal town's evacuation
    routes north are fine but east is fragile)
 
-## What Gravel Computes Today (current capability, 3.2.0)
+## What Gravel Computes Today (current capability, 4.0.0)
 
 Gravel's **core fragility is topological**: it removes edges and recomputes shortest-paths /
 isolation, with no traffic-assignment flow, congestion, or user-equilibrium model — edge `Weight` is
@@ -173,7 +173,7 @@ is a build error.** See DD-7 for what this means in practice.
 ```
 OSM PBF ──▶ ArrayGraph ──▶ CH ──┬──▶ route queries (microseconds)
                                 │
-                                ├──▶ location_fragility  (~2s on 200K nodes)
+                                ├──▶ location_fragility  (~0.13 s on 200K nodes)
                                 │
                                 ├──▶ county_fragility    (composite index)
                                 │
@@ -240,8 +240,8 @@ County boundaries ──▶ RegionAssignment ──┬──▶ border_edges
 
 | Target | Scale | Measured |
 |--------|-------|----------|
-| CH build | 200K nodes | ~0.7s (M1 Mac, release) |
-| Location fragility | 200K nodes, MC=20 | ~2.1s |
+| CH build | 200K nodes | ~0.7s (M4 Mac, release) |
+| Location fragility | 200K nodes, 60 MC runs | ~0.13s |
 | County fragility | 200K nodes, 20 OD pairs | ~0.7s |
 | National pipeline | 3,221 US counties, 60 MC runs | about 2.5 hours |
 | Inter-county pipeline | 8,551 adjacent pairs | about 7 hours |

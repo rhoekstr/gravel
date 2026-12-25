@@ -12,7 +12,7 @@ Gravel is a C++ library (with Python bindings) for computing how vulnerable road
 - *"Which counties are most dependent on a single critical route?"*
 - *"What's the composite fragility score for every US county?"*
 
-The library is built around contraction hierarchies for fast shortest-path queries, and a Dijkstra + incremental SSSP pipeline for edge-removal analysis. On a 200K-node county graph, it computes isolation fragility in ~2 seconds.
+The library is built around contraction hierarchies for fast shortest-path queries, and a Dijkstra + incremental SSSP pipeline for edge-removal analysis. On a 200K-node county graph, it computes isolation fragility in about 0.13 seconds.
 
 ## Installation
 
@@ -176,18 +176,18 @@ Seven independent libraries with a strict dependency DAG — link only what you 
 
 ### Performance
 
-Measured on an Apple M-series laptop, 10 cores, Release build (2026-07-01; see
+Measured on an Apple M-series laptop, 10 cores, Release build (2026-12-25; see
 `bench/baselines/routing_performance.md`):
 
 | Operation | 200K-node graph (Swain Co.) | 593K-node graph (Buncombe Co.) |
 |-----------|-----------------------------:|--------------------------------:|
-| OSM PBF load | 0.43s | 0.96s |
-| CH build | 0.78s | 3.81s |
-| CH distance query | 3.5 µs | 7.8 µs |
-| CH route (with path unpacking) | 80.5 µs | 112.8 µs |
-| Distance matrix cell (OpenMP, 10 threads) | 0.6 µs | 1.3 µs |
-| Route fragility (per path edge, OpenMP) | ~13 ms | ~28 ms |
-| Location fragility (MC=20, 50-mi radius) | 0.11 s | 1.0 s |
+| OSM PBF load | 0.29s | 0.91s |
+| CH build | 0.66s | 3.60s |
+| CH distance query | 3.3 µs | 8.2 µs |
+| CH route (with path unpacking) | 69.4 µs | 113.7 µs |
+| Distance matrix cell (OpenMP, 10 threads) | 0.5 µs | 1.1 µs |
+| Route fragility (per path edge, OpenMP) | ~10 ms | ~23 ms |
+| Location fragility (60 Monte Carlo runs, 50-mi radius) | 0.13 s | 1.5 s |
 
 The parallel kernels (distance matrix, route fragility) scale ~5× from 1→10 threads on
 this machine. On macOS that needs Homebrew `libomp`. Numbers vary by CPU; the `perf_baseline.json` Google-Benchmark
@@ -271,7 +271,7 @@ If you use Gravel in academic work, please cite:
   title = {Gravel: Fast Road Network Fragility Analysis},
   year = {2026},
   url = {https://github.com/rhoekstr/gravel},
-  version = {3.2.0}
+  version = {4.0.0}
 }
 ```
 

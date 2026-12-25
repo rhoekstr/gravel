@@ -6,14 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Data
-- **Neighboring-county table recomputed** with December 2026 road data and the 3.2 fixes: 8,551 pairs. Its README now says
-  how much the travel times vary with the random seed.
+## [4.0.0] — 2026-12-25
 
 ### Changed (breaking)
 - **Hazard zones now close every road that crosses them.** `HazardRule.INTERSECTS` is the default everywhere a rule is
-  accepted. It also flags bridges over a flood zone, which can
-  dominate the result; `REFERENCE.md` §17.6 shows how to exempt them. Pass `HazardRule.BOTH_ENDPOINTS` for the narrower test.
+  accepted. It also flags bridges over a flood zone, which can dominate the result; `REFERENCE.md` §17.6 shows how to
+  exempt them. Pass `HazardRule.BOTH_ENDPOINTS` for the narrower test.
 - **Both directions of a road now fail together** in `stochastic_fragility` (`pair_directions` is on by default).
 - **`location_fragility` and the national script run 60 Monte Carlo trials by default** instead of 20, for steadier scores.
 
@@ -21,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Gravel can be included in another CMake project** with `add_subdirectory`. It looked for its bundled Eigen in the
   other project's folder, and did not pass on its C++20 requirement.
 - `gravel --help` and the CMake project reported version 1.0. They now report the real version.
+
+### Data
+- **Neighboring-county table recomputed** with December 2026 road data and the 3.2 fixes: 8,551 pairs. Its README now says
+  how much the travel times vary with the random seed.
 
 ### Documentation
 - The [documentation site](https://rhoekstr.github.io/gravel/) has a working Python API reference; it was empty before.
