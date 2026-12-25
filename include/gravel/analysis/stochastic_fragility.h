@@ -47,19 +47,29 @@ struct StochasticFragilityConfig {
 };
 
 struct StochasticFragilityResult {
-    /// Distribution of per-run mean distance inflation over *connected* probe pairs.
+    /// Per-run mean distance inflation over the probe pairs still *connected* in that run. A run
+    /// that severs every probe pair has infinite inflation.
+    ///
+    /// `mean` / `std_dev` cover only the runs with a surviving pair (`mean` is infinite if there
+    /// are none). The percentiles cover every run, so they are infinite once enough runs are
+    /// severed. Read `mean` together with `mean_disconnected_fraction`: pairs that were cut do not
+    /// contribute to it.
     double mean = 0.0;
     double std_dev = 0.0;
     double p50 = 0.0, p90 = 0.0, p99 = 0.0;
+
+    /// Fraction of runs in which every probe pair was disconnected.
+    double severed_run_fraction = 0.0;
 
     /// Mean over runs of the fraction of probe pairs left disconnected by the failures.
     double mean_disconnected_fraction = 0.0;
 
     /// Aligned with config.exceedance_thresholds: fraction of runs whose mean inflation
-    /// exceeded each threshold.
+    /// exceeded each threshold. Fully severed runs exceed every threshold.
     std::vector<double> exceedance;
 
-    /// Per-run mean inflation (run order — deterministic) and per-run disconnected frac.
+    /// Per-run mean inflation (run order — deterministic; infinite for a fully severed run) and
+    /// per-run disconnected fraction.
     std::vector<double> run_values;
     std::vector<double> run_disconnected;
 

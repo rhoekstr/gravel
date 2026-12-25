@@ -3564,6 +3564,10 @@ Each of `monte_carlo_runs` realizations fails edge `e` with probability `edge_pr
 Result: `mean`, `std_dev`, `p50`/`p90`/`p99` of per-run mean inflation, `mean_disconnected_fraction`,
 `exceedance` (aligned with `config.exceedance_thresholds`), raw `run_values` / `run_disconnected`, and
 `edge_failure_frequency` (per-edge empirical P(fail), CSR order — thread-count invariant; feeds §34).
+A run that disconnects every probe pair has **infinite** inflation: `severed_run_fraction` reports how
+often that happens, the percentiles and `exceedance` count those runs, and `mean` / `std_dev` cover only
+the runs with a surviving pair (`mean` is infinite if there are none). Pairs cut within a run do not
+contribute to its inflation, so read `mean` alongside `mean_disconnected_fraction`.
 Uses `BlockedCHQuery` (no CH rebuild); parallel over runs; seeded + ordered reduction
 (thread-count invariant). The per-edge probability array is the hazard hook: derive it however you
 like (§33.5 turns a FEMA floodplain into one).

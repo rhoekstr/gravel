@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <random>
 #include <stdexcept>
@@ -127,7 +128,11 @@ StochasticFragilityResult stochastic_fragility(
                     ++disconnected;
                 }
             }
-            result.run_values[r] = connected > 0 ? sum_infl / connected : 0.0;
+            // No probe pair survived: infinite inflation, not zero (which would rank the worst
+            // outcome below an intact network).
+            result.run_values[r] = connected > 0
+                                       ? sum_infl / connected
+                                       : std::numeric_limits<double>::infinity();
             result.run_disconnected[r] =
                 static_cast<double>(disconnected) / static_cast<double>(pairs.size());
         }
@@ -148,11 +153,21 @@ StochasticFragilityResult stochastic_fragility(
     std::sort(sorted.begin(), sorted.end());
     const std::size_t nr = sorted.size();
 
-    const double sum = std::accumulate(sorted.begin(), sorted.end(), 0.0);
-    result.mean = sum / static_cast<double>(nr);
-    double sq = 0.0;
-    for (double v : sorted) sq += (v - result.mean) * (v - result.mean);
-    result.std_dev = nr > 1 ? std::sqrt(sq / static_cast<double>(nr - 1)) : 0.0;
+    // Severed runs are infinite, so they sort last: [begin, finite_end) is the finite part.
+    // mean/std_dev describe the finite runs; percentiles and exceedance use every run.
+    const auto finite_end = std::lower_bound(sorted.begin(), sorted.end(),
+                                             std::numeric_limits<double>::infinity());
+    const auto nf = static_cast<std::size_t>(finite_end - sorted.begin());
+    result.severed_run_fraction = static_cast<double>(nr - nf) / static_cast<double>(nr);
+    if (nf == 0) {
+        result.mean = std::numeric_limits<double>::infinity();
+    } else {
+        result.mean = std::accumulate(sorted.begin(), finite_end, 0.0) / static_cast<double>(nf);
+        double sq = 0.0;
+        for (auto it = sorted.begin(); it != finite_end; ++it)
+            sq += (*it - result.mean) * (*it - result.mean);
+        result.std_dev = nf > 1 ? std::sqrt(sq / static_cast<double>(nf - 1)) : 0.0;
+    }
     result.p50 = sorted[nr / 2];
     result.p90 = sorted[std::min(nr - 1, nr * 9 / 10)];
     result.p99 = sorted[std::min(nr - 1, nr * 99 / 100)];

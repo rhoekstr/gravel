@@ -6,7 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
+  disconnected.
+
 ### Fixed
+- **`stochastic_fragility` scored a fully severed run as zero inflation**, below the 1.0 of an intact
+  network, so results looked *better* as failures became near-certain. Such a run is now infinite. The
+  percentiles and `exceedance` count it; `mean` / `std_dev` cover the runs with a surviving pair.
+  Results change only where some run disconnected every probe pair (`run_disconnected` equal to 1.0);
+  those are worth recomputing. `run_values`, `mean` and the percentiles can now be infinite.
 - **Examples and scripts that still used API removed in 3.0.0** — examples 02, 03, 04 and 08 and
   `scripts/{benchmark_routing,national_fragility,national_inter_county}.py` called
   `gravel.load_osm_graph*` or `gravel.hazards`. They now use `gravel.datasets.{osm,nfhl}`.
