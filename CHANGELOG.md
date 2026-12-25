@@ -98,6 +98,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   divided roads this made `inter_region_fragility` baselines wrong, by about 2 minutes on two of three Rhode
   Island county pairs. Each direction is now measured. A two-way border road also stays closed until both of
   its entries reopen. Recompute earlier inter-region results.
+- **`nfhl.edge_probabilities` ignored 500-year flood areas in current FEMA data.** FEMA codes them as zone
+  `X` and names them only in `ZONE_SUBTY`, so they got no closure risk. They now get the table's 0.2% rate
+  (0.25 by default). Tables without that entry behave as before. New `nfhl.zone_codes(gdf)` returns the
+  corrected codes, for example to color a map.
 - `classify_bridges` and `make_category_filter` always raised `TypeError` from Python; both now work, and
   the filter may be any Python function of the edge index.
 - `ensemble_fragility` with `num_runs = 0` and `weight_sensitivity` with fewer than two `grid_points` read

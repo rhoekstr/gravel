@@ -3778,6 +3778,8 @@ reuses the shipped `edges_in_polygon`. Two layers:
 environment variable or the `endpoint=` argument (mirror / self-hosted copy). NFHL rejects large
 GeoJSON pages with HTTP 500, so `nfhl.fetch` pages small and halves on a 500.
 `nfhl.zone_color(zone)` gives an RGBA severity ramp for drawing the risk layer.
+`nfhl.zone_codes(gdf)` returns each polygon's code with 500-year areas labeled as such: FEMA codes them
+`X`, like minimal-hazard areas, and tells them apart only in `ZONE_SUBTY`.
 
 **Probability semantics (pick deliberately).** `prob[e]` is the chance edge `e` fails in one Monte
 Carlo run, so what a "run" means is your choice:

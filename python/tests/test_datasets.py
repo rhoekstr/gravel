@@ -161,6 +161,23 @@ def test_nfhl_event_closure_default_and_annual_table():
 
 
 @requires_geopandas
+def test_nfhl_500_year_areas_are_found_by_subtype():
+    # FEMA codes the 500-year floodplain and minimal-hazard areas alike as X.
+    g = _square_graph()
+    idx = _edge_lookup(g)
+    label = nfhl.FIVE_HUNDRED_YEAR
+    shaded = _flood_gdf("X").assign(ZONE_SUBTY=label)
+    minimal = _flood_gdf("X").assign(ZONE_SUBTY="AREA OF MINIMAL FLOOD HAZARD")
+    unknown = _flood_gdf("X").assign(ZONE_SUBTY=None)
+    e = idx[(0, 1)]
+    assert nfhl.edge_probabilities(g, shaded)[e] == nfhl.EVENT_CLOSURE[label]
+    assert nfhl.edge_probabilities(g, minimal)[e] == 0.0
+    assert nfhl.edge_probabilities(g, unknown)[e] == 0.0
+    # A caller's own table that only knows X keeps working.
+    assert nfhl.edge_probabilities(g, shaded, zone_probabilities={"X": 0.1})[e] == 0.1
+    assert list(shaded["FLD_ZONE"]) == ["X"]  # the caller's frame is left alone
+
+
 def test_nfhl_reprojects_and_honors_default_probability():
     g = _square_graph()
     idx = _edge_lookup(g)
