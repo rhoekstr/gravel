@@ -271,7 +271,7 @@ If you use Gravel in academic work, please cite:
   title = {Gravel: Fast Road Network Fragility Analysis},
   year = {2026},
   url = {https://github.com/rhoekstr/gravel},
-  version = {3.2.0}
+  version = {4.0.0}
 }
 ```
 
