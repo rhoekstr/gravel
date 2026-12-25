@@ -96,6 +96,18 @@ def test_stochastic_reproducible():
     assert list(a.run_values) == pytest.approx(list(b.run_values), abs=1e-12)
 
 
+def test_stochastic_severed_run_is_infinite():
+    g = gravel.make_grid_graph(3, 3)
+    ch, idx = _ch(g)
+    cfg = gravel.StochasticFragilityConfig()
+    cfg.monte_carlo_runs = 5
+    cfg.od_sample_count = 5
+    res = gravel.stochastic_fragility(g, ch, idx, [1.0] * g.edge_count, cfg)
+    assert res.severed_run_fraction == 1.0
+    assert res.mean == float("inf")
+    assert list(res.exceedance) == [1.0] * len(cfg.exceedance_thresholds)
+
+
 def test_stochastic_target_enum():
     assert gravel.StochasticTarget.OD_DISTANCE_INFLATION is not None
     assert gravel.StochasticTarget.LOCATION_ISOLATION is not None

@@ -1094,6 +1094,8 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readonly("p99", &StochasticFragilityResult::p99)
         .def_readonly("mean_disconnected_fraction",
                       &StochasticFragilityResult::mean_disconnected_fraction)
+        .def_readonly("severed_run_fraction", &StochasticFragilityResult::severed_run_fraction,
+                      "Fraction of runs in which every probe pair was disconnected.")
         .def_readonly("exceedance", &StochasticFragilityResult::exceedance)
         .def_readonly("run_values", &StochasticFragilityResult::run_values)
         .def_readonly("run_disconnected", &StochasticFragilityResult::run_disconnected)
