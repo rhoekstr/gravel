@@ -33,6 +33,33 @@ NodeID find_nearest_node(const ArrayGraph& graph, Coord center) {
     return best;
 }
 
+// Nodes `start` can reach, following edges forward (`reverse` false) or backward.
+std::vector<bool> reachable_from(const ArrayGraph& graph, NodeID start, bool reverse) {
+    const NodeID n = graph.node_count();
+    std::vector<std::vector<NodeID>> incoming;
+    if (reverse) {
+        incoming.resize(n);
+        for (NodeID u = 0; u < n; ++u)
+            for (NodeID v : graph.outgoing_targets(u)) incoming[v].push_back(u);
+    }
+    std::vector<bool> seen(n, false);
+    std::vector<NodeID> stack = {start};
+    seen[start] = true;
+    const auto visit = [&](NodeID v) {
+        if (!seen[v]) { seen[v] = true; stack.push_back(v); }
+    };
+    while (!stack.empty()) {
+        const NodeID u = stack.back();
+        stack.pop_back();
+        if (reverse) {
+            for (NodeID v : incoming[u]) visit(v);
+        } else {
+            for (NodeID v : graph.outgoing_targets(u)) visit(v);
+        }
+    }
+    return seen;
+}
+
 double bearing(Coord from, Coord to) {
     double dlon = (to.lon - from.lon) * PI / 180.0;
     double lat1 = from.lat * PI / 180.0;
@@ -341,15 +368,29 @@ LocationFragilityResult location_fragility(
         if (local.local_to_original[v] == source) { source_local = v; break; }
     }
     if (source_local == UINT32_MAX) {
-        // Source was contracted away — find nearest surviving node
-        double best = std::numeric_limits<double>::infinity();
+        // Source was contracted away. Stand in the nearest surviving node on the same roads: one the
+        // source can reach and return from. The nearest by distance alone may be on a fragment that
+        // connects to nothing, which would score 0.
         auto src_coord = graph.node_coordinate(source);
         if (!src_coord) return result;
-        for (uint32_t v = 0; v < local.n_nodes; ++v) {
-            auto c = graph.node_coordinate(local.local_to_original[v]);
-            if (!c) continue;
-            double d = haversine_meters(*src_coord, *c);
-            if (d < best) { best = d; source_local = v; }
+        // A source outside the radius is not in the subgraph; then distance alone has to do.
+        std::vector<bool> out(sub.graph->node_count(), true), back = out;
+        if (auto it = sub.original_to_new.find(source); it != sub.original_to_new.end()) {
+            out = reachable_from(*sub.graph, it->second, false);
+            back = reachable_from(*sub.graph, it->second, true);
+        }
+        // Only a source on a one-way stretch it cannot return to needs the second pass.
+        for (const bool round_trip : {true, false}) {
+            double best = std::numeric_limits<double>::infinity();
+            for (uint32_t v = 0; v < local.n_nodes; ++v) {
+                const NodeID in_sub = use_simplified ? simplified.new_to_original[v] : v;
+                if (!out[in_sub] || (round_trip && !back[in_sub])) continue;
+                auto c = graph.node_coordinate(local.local_to_original[v]);
+                if (!c) continue;
+                double d = haversine_meters(*src_coord, *c);
+                if (d < best) { best = d; source_local = v; }
+            }
+            if (source_local != UINT32_MAX) break;
         }
     }
     if (source_local == UINT32_MAX) return result;
