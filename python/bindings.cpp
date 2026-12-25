@@ -1105,7 +1105,11 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("center", &StochasticFragilityConfig::center)
         .def_readwrite("od_pairs", &StochasticFragilityConfig::od_pairs)
         .def_readwrite("exceedance_thresholds",
-                       &StochasticFragilityConfig::exceedance_thresholds);
+                       &StochasticFragilityConfig::exceedance_thresholds)
+        .def_readwrite("pair_directions", &StochasticFragilityConfig::pair_directions,
+                       "Fail the two directions of a road together, with the larger of their "
+                       "probabilities (default False: every directed edge fails on its own). "
+                       "Parallel roads stay independent; one-way roads are unaffected.");
 
     py::class_<StochasticFragilityResult>(m, "StochasticFragilityResult")
         .def_readonly("mean", &StochasticFragilityResult::mean)
@@ -1128,8 +1132,9 @@ PYBIND11_MODULE(_gravel, m) {
           py::arg("graph"), py::arg("ch"), py::arg("shortcut_index"),
           py::arg("edge_probabilities"),
           py::arg("config") = StochasticFragilityConfig{},
-          "Distribution of fragility under independent per-edge failures "
-          "(edge fails w.p. edge_probabilities[e]). Monte Carlo over realizations; "
+          "Distribution of fragility under per-edge failures "
+          "(edge fails w.p. edge_probabilities[e], independently of every other edge unless "
+          "config.pair_directions is set). Monte Carlo over realizations; "
           "measures distance inflation + disconnection across probe O-D pairs. "
           "Feed floodplain / hazard-derived probabilities in as the array.",
           py::call_guard<py::gil_scoped_release>());
@@ -1431,7 +1436,11 @@ PYBIND11_MODULE(_gravel, m) {
              py::keep_alive<1, 4>())  // stores ch/idx/graph by ref — keep all three alive
         .def("distance_blocking", &BlockedCHQuery::distance_blocking,
              py::arg("source"), py::arg("target"), py::arg("blocked_edges"),
-             "Distance query with blocked edges");
+             "Distance query with blocked edges. A (u, v) pair blocks every parallel edge u->v.")
+        .def("distance_blocking_edges", &BlockedCHQuery::distance_blocking_edges,
+             py::arg("source"), py::arg("target"), py::arg("blocked_edges"),
+             "Distance query with individual edges blocked, by index in Graph.to_coo() order. "
+             "Blocking one of several parallel edges leaves the others open.");
 
     // --- Graph edge access ---
 

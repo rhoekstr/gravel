@@ -44,6 +44,19 @@ struct StochasticFragilityConfig {
 
     /// Inflation-ratio thresholds for the exceedance curve (P(mean inflation > t)).
     std::vector<double> exceedance_thresholds = {1.5, 2.0, 3.0};
+
+    /// Fail the two directions of a road together. Off (default), every directed edge fails on its
+    /// own, so at p = 0.3 a two-way road closes completely in only 9% of runs.
+    ///
+    /// On, each edge is paired with at most one reverse twin and the pair fails as a unit, with the
+    /// larger of the two probabilities. Twins are matched edge by edge, first on equal weight and
+    /// probability, then on equal weight, then in weight order, so two parallel roads between the
+    /// same nodes stay two independent roads; a failed one closes only itself, and traffic can still
+    /// use the other. (Off, a failed edge closes every parallel edge in its direction.) An edge with
+    /// no reverse twin fails exactly as it does with the flag off, run for run. Two separate one-way
+    /// roads running in opposite directions between the same two nodes cannot be told apart from a
+    /// two-way road and are paired.
+    bool pair_directions = false;
 };
 
 struct StochasticFragilityResult {
@@ -82,8 +95,10 @@ struct StochasticFragilityResult {
     uint32_t probe_pairs = 0;
 };
 
-/// Monte Carlo fragility under independent per-edge failures. `edge_probabilities` is
-/// per-edge (CSR edge order, length == edge_count); values outside [0,1] are clamped.
+/// Monte Carlo fragility under per-edge failures, independent unless
+/// `StochasticFragilityConfig::pair_directions` ties the two directions of a road.
+/// `edge_probabilities` is per-edge (CSR edge order, length == edge_count); values outside [0,1]
+/// are clamped.
 StochasticFragilityResult stochastic_fragility(
     const ArrayGraph& graph,
     const ContractionResult& ch,

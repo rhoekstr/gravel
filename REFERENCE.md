@@ -519,7 +519,7 @@ Built once from `ContractionResult` by recursively expanding every shortcut. Use
 
 ### BlockedCHQuery
 
-Defined in `gravel/fragility/blocked_ch_query.h`. CH query that can block specific original edges.
+Defined in `gravel/ch/blocked_ch_query.h`. CH query that can block specific original edges.
 
 ```cpp
 class BlockedCHQuery {
@@ -529,8 +529,16 @@ public:
 
     Weight distance_blocking(NodeID source, NodeID target,
                              const std::vector<std::pair<NodeID, NodeID>>& blocked_edges) const;
+
+    // Block individual edges by CSR index (the order of Graph.to_coo()).
+    Weight distance_blocking_edges(NodeID source, NodeID target,
+                                   const std::vector<EdgeID>& blocked_edges) const;
 };
 ```
+
+`distance_blocking` names an edge by its node pair, so it closes *every* parallel edge u→v.
+`distance_blocking_edges` closes only the edges listed, leaving their parallels open; it throws
+`std::out_of_range` (`IndexError` in Python) on an index past the last edge.
 
 When an original edge (u,v) is blocked:
 - All shortcuts that recursively expand through (u,v) are also blocked.
@@ -3599,6 +3607,21 @@ A run that disconnects every probe pair has **infinite** inflation: `severed_run
 often that happens, the percentiles and `exceedance` count those runs, and `mean` / `std_dev` cover only
 the runs with a surviving pair (`mean` is infinite if there are none). Pairs cut within a run do not
 contribute to its inflation, so read `mean` alongside `mean_disconnected_fraction`.
+
+**Failing both directions of a road together** — `config.pair_directions` (default `false`). By default
+every directed edge fails on its own, so at p = 0.3 a two-way road closes completely in only 9% of runs
+and loses exactly one direction in 42%. With the flag on:
+
+- Each edge is paired with at most one reverse twin, and the pair fails as a unit in 30% of runs. If the
+  twins' probabilities differ, the road uses the **larger**.
+- Pairing is edge by edge: equal weight and probability first, then equal weight, then whatever is left
+  in weight order. Two parallel roads between the same nodes remain two roads that fail independently,
+  and a failed one closes only itself. (With the flag off, a failed edge closes every parallel edge in
+  its direction.)
+- An edge without a reverse twin is a one-way road and fails exactly as it does with the flag off, run
+  for run. Two separate one-way roads running opposite ways between the same two nodes look like one
+  two-way road and are paired.
+
 Uses `BlockedCHQuery` (no CH rebuild); parallel over runs; seeded + ordered reduction
 (thread-count invariant). The per-edge probability array is the hazard hook: derive it however you
 like (§33.5 turns a FEMA floodplain into one).
@@ -3662,8 +3685,9 @@ Carlo run, so what a "run" means is your choice:
 **Caveats:** the default both-endpoints rule excludes roads that straddle or cross a zone — pass
 `rule=gravel.HazardRule.INTERSECTS` to catch them, and decide how to treat bridges, which it flags too
 (§17.6); interior rings/holes are ignored under either rule (slightly over-inclusive); the two directed
-edges of a road share a probability but fail independently; cost is O(#rings × #edges) — dissolve the
-layer by zone for national-scale runs.
+edges of a road share a probability but fail independently unless you set
+`StochasticFragilityConfig.pair_directions` (§33.3); cost is O(#rings × #edges) — dissolve the layer by
+zone for national-scale runs.
 
 ```python
 import geopandas as gpd, gravel

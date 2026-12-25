@@ -14,7 +14,8 @@ it also flags a bridge that spans a flood zone although its deck may stay dry â€
 decide how to treat bridges, e.g. by lowering the probability of edges whose OSM
 ``bridge`` tag is set. Polygon holes are ignored under either rule (slightly
 over-inclusive); the two directed edges of a road share a probability but fail
-independently in the sampler.
+independently in the sampler unless ``StochasticFragilityConfig.pair_directions``
+is set.
 """
 
 from __future__ import annotations

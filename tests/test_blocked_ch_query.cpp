@@ -7,6 +7,8 @@
 #include "gravel/core/dijkstra.h"
 #include "gravel/validation/synthetic_graphs.h"
 #include <memory>
+#include <random>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -153,5 +155,58 @@ TEST_CASE("BlockedCHQuery on random graph matches leave-one-out", "[blocked_ch]"
                 REQUIRE_THAT(ch_blocked, WithinAbs(oracle, 1e-6));
             }
         }
+    }
+}
+
+TEST_CASE("BlockedCHQuery: blocking by edge index tells parallel edges apart", "[blocked_ch]") {
+    // Two parallel roads 0->1 (weights 1 and 3) then 1->2, plus a long way round 0->2.
+    const ArrayGraph g(3, {{0, 1, 1.0}, {0, 1, 3.0}, {0, 2, 10.0}, {1, 2, 1.0}});
+    const auto ch = build_ch(g);
+    const ShortcutIndex idx(ch);
+    const BlockedCHQuery q(ch, idx, g);
+    REQUIRE(g.raw_weights()[0] == 1.0);  // CSR order as listed
+    REQUIRE(g.raw_weights()[1] == 3.0);
+
+    CHECK(q.distance_blocking_edges(0, 2, {}) == 2.0);
+    CHECK(q.distance_blocking_edges(0, 2, {0}) == 4.0);      // the slower parallel still open
+    CHECK(q.distance_blocking_edges(0, 2, {1}) == 2.0);      // the faster one still open
+    CHECK(q.distance_blocking_edges(0, 2, {0, 1}) == 10.0);  // both closed: go round
+    CHECK(q.distance_blocking(0, 2, {{0, 1}}) == 10.0);      // a node pair closes both
+    CHECK(q.distance_blocking_edges(0, 2, {0, 1, 2}) == INF_WEIGHT);
+    CHECK_THROWS_AS(q.distance_blocking_edges(0, 2, {4}), std::out_of_range);
+}
+
+TEST_CASE("BlockedCHQuery: edge-index blocking matches Dijkstra on multigraphs", "[blocked_ch]") {
+    std::mt19937_64 rng(17);
+    for (int trial = 0; trial < 20; ++trial) {
+        const NodeID n = 25;
+        std::vector<Edge> edges;
+        for (int i = 0; i < 110; ++i) {  // few node pairs, so parallels are common
+            const auto u = static_cast<NodeID>(rng() % n);
+            const auto v = static_cast<NodeID>((u + 1 + rng() % 3) % n);
+            edges.push_back({u, v, static_cast<Weight>(1 + rng() % 9)});
+            if (rng() % 3) edges.push_back({v, u, static_cast<Weight>(1 + rng() % 9)});
+        }
+        const ArrayGraph g(n, edges);
+        const auto ch = build_ch(g);
+        const ShortcutIndex idx(ch);
+        const BlockedCHQuery q(ch, idx, g);
+
+        std::vector<EdgeID> blocked;
+        std::vector<Edge> open;
+        EdgeID e = 0;
+        for (NodeID u = 0; u < n; ++u) {
+            const auto t = g.outgoing_targets(u);
+            const auto w = g.outgoing_weights(u);
+            for (std::size_t i = 0; i < t.size(); ++i, ++e) {
+                if (rng() % 3 == 0) blocked.push_back(e);
+                else open.push_back({u, t[i], w[i]});
+            }
+        }
+        const ArrayGraph reduced(n, std::move(open));
+        for (NodeID s = 0; s < n; ++s)
+            for (NodeID t = 0; t < n; ++t)
+                REQUIRE_THAT(q.distance_blocking_edges(s, t, blocked),
+                             WithinAbs(dijkstra_pair(reduced, s, t), 1e-9));
     }
 }

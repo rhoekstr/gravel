@@ -17,6 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   same as the old rule. The default is still `BOTH_ENDPOINTS`. **A bridge over a flood zone is flagged
   too, although its deck may stay dry**, so decide how to treat bridges (`REFERENCE.md` §17.6 shows one
   way). C++ also gains `segments_intersect`.
+- **`StochasticFragilityConfig.pair_directions`: fail both directions of a road together.** By default
+  each directed edge fails on its own, so at a 30% closure probability a two-way road closes completely
+  in only 9% of runs and becomes one-way in 42%. With the flag on it closes completely in 30% and is
+  never half open. Twins with different probabilities use the larger; parallel roads still fail
+  independently, and one-way roads fail exactly as before. Off by default, with results unchanged.
+- `BlockedCHQuery.distance_blocking_edges` blocks individual edges by index, so closing one of several
+  parallel edges leaves the others open. `distance_blocking` still closes them all.
 - `StochasticFragilityResult.severed_run_fraction` — the share of runs in which every probe pair was
   disconnected.
 
