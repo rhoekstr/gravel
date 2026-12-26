@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   roads close or slow down, for trips to a hospital or from a fire station, with time limits, repeated random runs and closed
   facilities.
 
+### Changed
+- **Matching roads to hazard zones is much faster on large maps**, with the same results.
+
 ## [4.1.0] — 2026-12-25
 
 Nothing changes unless you use the new options.

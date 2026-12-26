@@ -7,6 +7,7 @@
 #include "gravel/core/geo_math.h"
 #include "gravel/simplify/simplify.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -156,6 +157,57 @@ TEST_CASE("HazardRule: INTERSECTS matches a brute-force check", "[hazard]") {
             }
         }
         REQUIRE(hazard_edge_probabilities(g, {{p, 1.0}}, 0.0, HazardRule::INTERSECTS) == expected);
+    }
+}
+
+TEST_CASE("Hazard probabilities: many zones match testing one zone at a time", "[hazard]") {
+    std::mt19937_64 rng(11);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    // Mostly short roads in clusters, a few that cross the whole map, and one node far away.
+    std::vector<Coord> coords(3000);
+    for (std::size_t i = 0; i < coords.size(); ++i) {
+        coords[i] = i % 10 ? Coord{coords[i - 1].lat + 0.004 * (unit(rng) - 0.5),
+                                   coords[i - 1].lon + 0.004 * (unit(rng) - 0.5)}
+                           : Coord{unit(rng), unit(rng)};
+    }
+    coords.back() = {40.0, -70.0};
+    std::vector<std::pair<NodeID, NodeID>> roads;
+    for (NodeID u = 0; u + 1 < 3000; ++u)
+        if (u % 10 != 9 || u % 300 == 9) roads.push_back({u, u + 1});
+    roads.push_back({5, 2999});
+    const auto g = road_graph(coords, roads);
+
+    std::vector<std::pair<Polygon, double>> zones;
+    for (int i = 0; i < 150; ++i) {
+        const Coord c = coords[rng() % 2999];
+        const double r = i % 25 ? 0.002 + 0.03 * unit(rng) : 0.8;  // some cover most of the map
+        Polygon p;
+        for (int k = 0; k < 12; ++k) {
+            const double a = 2 * 3.141592653589793 * k / 12, q = r * (0.3 + 0.7 * unit(rng));
+            p.vertices.push_back({c.lat + q * std::sin(a), c.lon + q * std::cos(a)});
+        }
+        zones.push_back({p, unit(rng)});
+    }
+    zones.push_back({Polygon{}, 1.0});                 // empty
+    zones.push_back({box(-9.0, -9.0, -8.0, -8.0), 1.0});  // off the map
+
+    for (const HazardRule rule : {HazardRule::INTERSECTS, HazardRule::BOTH_ENDPOINTS}) {
+        std::vector<double> expected(g.edge_count(), 0.05);
+        for (const auto& [polygon, prob] : zones) {
+            const auto hit = edges_in_polygon(g, polygon, rule);
+            std::size_t next = 0, e = 0;  // both lists are in CSR order
+            for (NodeID u = 0; u < g.node_count(); ++u) {
+                for (NodeID v : g.outgoing_targets(u)) {
+                    if (next < hit.size() && hit[next] == std::pair{u, v}) {
+                        expected[e] = std::max(expected[e], prob);
+                        ++next;
+                    }
+                    ++e;
+                }
+            }
+            REQUIRE(next == hit.size());
+        }
+        CHECK(hazard_edge_probabilities(g, zones, 0.05, rule) == expected);
     }
 }
 
