@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)  # 3.24: FetchContent FIND_PACKAGE_ARGS
-project(Gravel VERSION 4.1.0 LANGUAGES CXX)
+project(Gravel VERSION 5.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

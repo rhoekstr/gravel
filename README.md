@@ -9,6 +9,7 @@
 Gravel is a C++ library (with Python bindings) for computing how vulnerable road networks are to edge failures. Given a graph, it answers questions like:
 
 - *"How isolated does this location become when 10% of its roads fail?"*
+- *"Who can no longer reach a hospital in this flood, and how much longer is the drive for everyone else?"*
 - *"Which counties are most dependent on a single critical route?"*
 - *"What's the composite fragility score for every US county?"*
 
@@ -95,6 +96,27 @@ print(provenance.summary())  # {dataset_id, endpoint, resolved_version, pulled_a
 The hazard fetchers (`nfhl`, `shakemap`, `usdm`, `nri`) require the `gravel[datasets]` extra
 (geopandas + shapely + pyproj); their `edge_probabilities(...)` output feeds `stochastic_fragility`.
 
+### Access to services
+
+```python
+from gravel import services
+from gravel.datasets import osm
+from gravel.services import us
+
+area = (-84.4, 34.85, -82.45, 35.85)               # west, south, east, north
+result = services.access(
+    osm.load("region.osm.pbf"),
+    us.facilities(area, services=["hospital", "fire_station"]),   # USGS
+    us.population(area),                                          # 2020 Census
+    edge_probabilities=chance_of_closing,          # one value per directed edge, e.g. from nfhl.edge_probabilities
+    time_limits=[15, 30], runs=200,
+)
+print(result.summary())
+```
+
+People cut off, minutes added and who still arrives in time, for any service you can list. Start with the
+[access guide](https://github.com/rhoekstr/gravel/blob/main/docs/ACCESS_GUIDE.md). Needs the `gravel[datasets]` extra.
+
 ### Network substrates
 
 Beyond roads, `gravel.datasets` onboards five infrastructure networks — power grids, internet
@@ -166,6 +188,7 @@ Seven independent libraries with a strict dependency DAG — link only what you 
 - **Scenario fragility** — event-conditional analysis (hazard footprints, optionally counting every road that crosses the zone)
 - **Progressive elimination** — degradation curve with Monte Carlo / greedy strategies
 - **Tiled analysis** — spatial fragility fields for visualization
+- **Access to services** — who can still reach a hospital, fire station or any service you list, before and after roads close or slow down (`gravel.services`)
 - **Region assignment** — node-to-polygon mapping (point-in-polygon)
 - **Graph coarsening** — collapse regions into meta-nodes
 - **Research depth** — capacity-aware importance (HCM PCE from OSM tags), stochastic fragility (Monte Carlo over per-edge failure probabilities, e.g. floodplain / FEMA-NFHL hazards), and experimental Motter–Lai cascading failure — all as disclosed, sweepable inputs
@@ -271,7 +294,7 @@ If you use Gravel in academic work, please cite:
   title = {Gravel: Fast Road Network Fragility Analysis},
   year = {2026},
   url = {https://github.com/rhoekstr/gravel},
-  version = {4.1.0}
+  version = {5.0.0}
 }
 ```
 

@@ -3,6 +3,17 @@
 The big steps, newest first. Every change, fix and upgrade note is in the
 [changelog](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md).
 
+## 5.0: Who can still reach help (December 2026)
+
+- **From roads to people.** When roads close, see how many people can no longer reach a hospital, how much longer everyone else
+  drives, and who misses a time limit you choose.
+- **Any service, in either direction.** People drive to a hospital, but a fire engine drives to them. Use the built-in US data for
+  hospitals, ambulances, fire stations, police and schools, or bring your own list.
+- **Roads can slow down as well as close**, for snow, debris or detours.
+- **Every location shows its source and age**, and corrections are kept on the record.
+- **See it work.** In eight western North Carolina counties, flooding every mapped zone at once cuts about half of residents off
+  from every listed hospital, even if the bridges stay open. A plain-language guide and five examples show how.
+
 ## 4.1: Bridges that stay open (December 2026)
 
 - **A flood no longer has to close every bridge.** Tell Gravel which roads are elevated, straight from OpenStreetMap, and only

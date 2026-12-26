@@ -138,6 +138,7 @@ for level in result.curve[::5]:  # every 5th level
 
 ## Next Steps
 
+- **[Who can still reach help?](ACCESS_GUIDE.md)**: hospitals, fire stations and other services when roads fail
 - **[Python API](api/python.md)**: every function and type
 - **[Technical reference](reference.md)**: algorithms, formulas and the C++ API
 - **[Example programs](https://github.com/rhoekstr/gravel/tree/main/examples)**: maps, flood dashboards, power grids

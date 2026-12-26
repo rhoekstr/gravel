@@ -21,13 +21,13 @@ That's it — the wheel includes OSM support. Verify with `gravel.HAS_OSM` (see 
 ```bash
 pip install "gravel-fragility[interop]"   # NetworkX / GeoPandas adapters
 pip install "gravel-fragility[viz]"       # static + interactive maps
-pip install "gravel-fragility[datasets]"  # hazard downloads (FEMA, USGS, drought)
+pip install "gravel-fragility[datasets]"  # hazard downloads, and access to services
 ```
 
 - **`[interop]`** → `pandas`, `networkx`, `geopandas`, `shapely`, `pyproj` (the `gravel.interop` adapters and `to_frame()`).
 - **`[viz]`** → `matplotlib`, `lonboard`, `pyarrow`, `geopandas`, `shapely`, `pyproj` (the
   `gravel.viz` renderers: `plot_fragility`, `interactive_map`, `animate_failure`).
-- **`[datasets]`** → `geopandas`, `shapely`, `pyproj` (the `gravel.datasets` hazard fetchers).
+- **`[datasets]`** → `geopandas`, `shapely`, `pyproj` (the `gravel.datasets` hazard fetchers and `gravel.services`).
 
 ## From source
 
