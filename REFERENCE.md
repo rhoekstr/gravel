@@ -4579,13 +4579,14 @@ Each type of service is analyzed on its own. Trips start or end partway along a 
 | Option | Meaning |
 |---|---|
 | `closed` | True where a road is closed in every run |
-| `edge_probabilities` | Chance that each road closes. Run `r` uses the same draw as `stochastic_fragility` with the same `seed`. |
+| `edge_probabilities` | Chance that each edge closes. Drawn once per road in each run; see below. |
 | `slowdown` | How many times longer each road takes, 1 or more. The road stays open. |
 | `closed_facilities` | Ids of facilities that stop operating |
-| `runs`, `seed` | Used only when `edge_probabilities` leaves something to chance; otherwise there is one run |
+| `runs`, `seed` | Used only when `edge_probabilities` leaves something to chance; otherwise there is one run. The same seed gives each road the same random numbers in every scenario. |
 | `time_limits` | Minutes, for the "within 30 minutes" shares |
 | `direction` | `"to"`: people travel to the service. `"from"`: it travels to them. One value, or `{service: direction}`. Ambulances, fire stations and police default to `"from"`, everything else to `"to"`. |
-| `max_snap_m` | How far a place may be from a road, 500 m by default |
+| `max_snap_m` | How far people may be from a road, 2,000 m by default. A rural block group's center is often well off the road. |
+| `max_facility_snap_m` | How far a facility may be from a road, 500 m by default |
 | `pair_directions` | Both directions of a road close together, on by default |
 
 | Result | Contents |
@@ -4596,6 +4597,23 @@ Each type of service is analyzed on its own. Trips start or end partway along a 
 | `facility_frame()` | How many people each facility is nearest to, before and after |
 | `minutes_before`, `minutes_after` | The minutes themselves, by service: places, and runs × places. Infinite means cut off. |
 | `notes` | Anything that could make the numbers misleading |
+
+**How roads close**
+
+A map draws one road as many short edges, about six on average on a full OSM map. Drawing each edge separately would make a road likelier
+to close just because it is drawn in more pieces. So each run draws one random number per *road*, meaning everything between two
+junctions, and an edge closes when that number is below the edge's own probability.
+
+- Every edge still closes as often as its probability says.
+- Stretches of one road at equal risk close together. A stretch at higher risk can close while the rest stays open, and a
+  bridge at zero never closes.
+- Different roads are independent, which understates how a real flood closes many nearby roads at once.
+- `stochastic_fragility` draws per edge, so its runs differ from these on a full map. On a simplified graph an edge already is
+  a road.
+- Averages settle slowly on large maps, because a few closures can decide access for many people. Compare two seeds before
+  quoting a number; if they disagree, raise `runs`.
+- With the same seed, raising a probability only ever closes more roads, so differences between two scenarios come from the
+  scenarios and not from luck.
 
 **Reading the numbers**
 

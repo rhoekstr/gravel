@@ -12,7 +12,7 @@ import numpy as np
 
 from .._gravel import FailureSampler, max_threads
 from ._facilities import Facilities, _distance_m, _pandas
-from ._network import RoadSnapper, ServiceNetwork
+from ._network import RoadClosures, RoadSnapper, ServiceNetwork
 from ._population import Population
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -22,6 +22,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 #: Services that travel to people. Everything else is somewhere people travel to.
 COMES_TO_PEOPLE = frozenset({"ambulance", "fire_station", "police"})
+
+_FAR_M = 500  # people attached to a road farther away than this are mentioned in the notes
 
 
 @dataclass(frozen=True, repr=False)
@@ -222,7 +224,8 @@ def access(
     seed: int = 42,
     time_limits: Iterable[float] = (15, 30, 60),
     direction: str | Mapping[str, str] | None = None,
-    max_snap_m: float = 500.0,
+    max_snap_m: float = 2000.0,
+    max_facility_snap_m: float = 500.0,
     pair_directions: bool = True,
 ) -> AccessResult:
     """Compare access to services with every road open, and after roads close or slow down.
@@ -238,9 +241,11 @@ def access(
     ``graph.to_coo()`` order.
 
     - ``closed``: True where a road is closed in every run.
-    - ``edge_probabilities``: the chance that each road closes. ``runs`` random sets are drawn,
-      the same ones ``stochastic_fragility`` draws for this ``seed``. The two directions of a road
-      close together unless ``pair_directions`` is off.
+    - ``edge_probabilities``: the chance that each edge closes, drawn afresh in each of ``runs``
+      runs. One random number is drawn per road, from junction to junction, so pieces of a road at
+      equal risk close together however many pieces the map draws it in. The two directions of a
+      road close together unless ``pair_directions`` is off. The same ``seed`` gives each road the
+      same numbers whatever the probabilities, so scenarios can be compared run by run.
     - ``slowdown``: how many times longer each road takes, 1 or more. Roads that slow stay open.
     - ``closed_facilities``: ids of facilities that stop operating.
 
@@ -248,8 +253,10 @@ def access(
     ``"from"`` when it travels to them, for all services or as ``{service: direction}``. By default
     ambulances, fire stations and police travel to people, and people travel to everything else.
 
-    A place is attached to the nearest road within ``max_snap_m`` meters and depends on that road:
-    if it closes, the place is cut off. The distance to the road is not added to the travel time.
+    A place is attached to the nearest road and depends on it: if it closes, the place is cut off.
+    People may be up to ``max_snap_m`` meters from a road, because the center of a rural block group
+    often is, and facilities up to ``max_facility_snap_m``. The distance to the road is not added to
+    the travel time.
 
     Warns if a facility that could not be placed on the map is closer to some people than the one
     they were matched with, a sign that the map is too small.
@@ -260,6 +267,8 @@ def access(
     slowdown = _edge_array(slowdown, edges, "slowdown", float)
     if slowdown is not None and not (np.isfinite(slowdown).all() and (slowdown >= 1).all()):
         raise ValueError("slowdown must be 1 or more everywhere; use closed for closed roads")
+    if int(seed) < 0:
+        raise ValueError("seed must not be negative")
     limits = tuple(sorted({float(v) for v in time_limits}))
     if any(not v > 0 for v in limits):
         raise ValueError("time_limits must be above zero")
@@ -280,16 +289,15 @@ def access(
 
     # One attachment list: facilities first, then people.
     snapper = RoadSnapper(graph)
-    spots = snapper.attach(
-        np.r_[table["lat"], people["lat"]], np.r_[table["lon"], people["lon"]], max_snap_m
-    )
+    spots = (snapper.attach(table["lat"], table["lon"], max_facility_snap_m)
+             + snapper.attach(people["lat"], people["lon"], max_snap_m))
     placed = spots.ok
     kinds = table["service"].to_numpy(object)
     groups = [np.flatnonzero((kinds == s) & placed[:len(table)]) for s in services]
     for service, group in zip(services, groups, strict=True):
         if not group.size:
             raise ValueError(
-                f"no {service} is within {max_snap_m:g} m of a road on this map; "
+                f"no {service} is within {max_facility_snap_m:g} m of a road on this map; "
                 "check that the map and the facility list cover the same area"
             )
     here = np.flatnonzero(placed[len(table):])
@@ -299,19 +307,16 @@ def access(
 
     random = chance is not None and bool(((chance > 0) & (chance < 1)).any())
     runs = int(runs) if random else 1
-    sampler = FailureSampler(
-        graph, np.zeros(edges) if chance is None else chance, pair_directions=True)
+    twins = np.asarray(FailureSampler(graph, np.zeros(edges), pair_directions=True).twins)
+    closures = None if chance is None else RoadClosures(graph, twins, chance, pair_directions)
     network = ServiceNetwork(
-        graph, sampler.twins, spots, groups, [ways[s] == "from" for s in services])
-    if not pair_directions:
-        sampler = FailureSampler(graph, chance if chance is not None else np.zeros(edges),
-                                 pair_directions=False)
+        graph, twins, spots, groups, [ways[s] == "from" for s in services])
     wanted = len(table) + here
 
     def one_run(run: int):
         failed = closed
-        if chance is not None:
-            failed = sampler.draw(int(seed) + run + 1)
+        if closures is not None:
+            failed = closures.draw(int(seed), run)
             if closed is not None:
                 failed = failed | closed
         return network.search(wanted, failed, slowdown, shut)
@@ -327,6 +332,11 @@ def access(
             after[:, run, here], near_after[:, run, here] = time / 60, near
 
     notes = _map_edge_notes(graph, table, people, services, groups, near_before)
+    far = people["population"].to_numpy(float)[spots.distance_m[len(table):] > _FAR_M].sum()
+    if far:
+        notes.append((
+            f"{far:,.0f} people are placed more than {_FAR_M} m from a road, and that distance is "
+            "not in their travel time.", False))
     for note, serious in notes:
         if serious:
             warnings.warn(note, stacklevel=2)

@@ -70,6 +70,63 @@ def usable_edges(graph) -> np.ndarray:
     return keep[source] & keep[target]
 
 
+def road_ids(graph, twins, pair_directions: bool = True) -> np.ndarray:
+    """Number the road each edge belongs to.
+
+    A map draws one road as many short edges. A road here is everything between two junctions: a
+    run of edges through nodes where only two pieces meet. Its two directions share a number unless
+    ``pair_directions`` is off. Parallel roads between the same junctions stay separate.
+    """
+    source, target, _ = road_arrays(graph)
+    n, edges = graph.node_count, np.arange(len(source))
+    one = edges[(twins < 0) | (twins > edges)]  # each piece of road once, whichever way it runs
+    pieces = np.bincount(source[one], minlength=n) + np.bincount(target[one], minlength=n)
+
+    # Where only two pieces meet, an edge arriving continues as the one that does not turn back.
+    joint = pieces == 2
+    first = np.searchsorted(source, target)  # edges are sorted by the node they leave
+    arriving = edges[joint[target]]
+    a, b = [], []
+    for step in (0, 1):  # at most two edges leave such a node
+        onward = first[arriving] + step
+        ok = onward < len(source)
+        came, onward = arriving[ok], onward[ok]
+        ok = (source[onward] == target[came]) & (onward != twins[came]) & (onward != came)
+        a.append(came[ok])
+        b.append(onward[ok])
+    if pair_directions:
+        both = edges[twins > edges]
+        a.append(both)
+        b.append(twins[both])
+    label = _components(len(source), np.concatenate(a), np.concatenate(b))
+    return (np.cumsum(label == edges) - 1)[label]
+
+
+class RoadClosures:
+    """Draws which edges close in each run, one random number per road.
+
+    Each edge closes when its road's number falls below the edge's own probability. So an edge
+    closes as often as its probability says, pieces of one road at equal risk close together, and
+    drawing a road in more pieces does not make it likelier to close. For a given ``seed`` and run
+    a road's number does not depend on the probabilities, so two scenarios can be compared like for
+    like: raising a probability only ever closes more.
+    """
+
+    def __init__(self, graph, twins, probabilities, pair_directions: bool = True):
+        road = road_ids(graph, twins, pair_directions)
+        self._edges = np.flatnonzero(probabilities > 0)
+        self._road, self._chance = road[self._edges], probabilities[self._edges]
+        self._roads = int(road.max(initial=-1)) + 1
+        self._total = len(road)
+
+    def draw(self, seed: int, run: int) -> np.ndarray:
+        """True for each edge that closes."""
+        luck = np.random.default_rng([seed, run]).random(self._roads)
+        closed = np.zeros(self._total, bool)
+        closed[self._edges] = luck[self._road] < self._chance
+        return closed
+
+
 @dataclass(frozen=True)
 class Attached:
     """Where each place meets the network."""
@@ -81,6 +138,10 @@ class Attached:
     @property
     def ok(self) -> np.ndarray:
         return self.edge >= 0
+
+    def __add__(self, other: Attached) -> Attached:
+        return Attached(np.r_[self.edge, other.edge], np.r_[self.along, other.along],
+                        np.r_[self.distance_m, other.distance_m])
 
 
 class RoadSnapper:

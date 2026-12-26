@@ -85,8 +85,8 @@ Gravel depends on it.
 No new C++ library, no change to the dependency rules, no new required dependency. The loaders use the existing `datasets`
 extra (GeoPandas).
 
-**One addition to the core:** `FailureSampler`, which draws the roads that fail in one run and closes both directions of a road
-together. `stochastic_fragility` uses the same class, so the two cannot drift apart.
+**One addition to the core:** `FailureSampler`, which draws the edges that fail in one run of `stochastic_fragility`, so your own
+analysis can use the same failures.
 
 ## The rule that comes first: every location has a source
 
@@ -102,7 +102,7 @@ hospital moved to a new building about 1.5 miles away in September 2022. The rec
 3. **Corrections are recorded, not overwritten.** `correct`, `add` and `close` each need a source and a date, and keep the
    original beside the change. Results say how many corrections were applied.
 4. **No silent merging.** Records within 100 m of each other are reported as possible duplicates.
-5. **Attaching to a road is recorded.** The distance is kept, and anything beyond the limit (500 m by default) is reported as
+5. **Attaching to a road is recorded.** The distance is kept, and anything beyond the limit (2 km for people, 500 m for facilities) is reported as
    unplaced, never forced onto a road.
 6. **Your own list follows the same rules.** A CSV or GeoDataFrame needs a source name and a date.
 
@@ -139,6 +139,11 @@ and 8 facilities, including rebuilding the graph:
 | Buncombe County | 592,880 | 45 ms |
 
 So 200 runs take about 10 seconds per service type on the full Buncombe map. No C++ is needed for speed.
+
+**One draw per road, not per map edge.** The full map of western North Carolina draws a road in about six pieces on average.
+Drawing each piece separately overstates closures: with every flood zone in the region flooded at once, it cut about 60% of
+people off from every listed hospital instead of about 53%. So each run draws one number per road, from junction to junction, and compares it with each
+piece's own probability.
 
 **A hospital fails with its road.** A hospital sits partway along a road, so it connects to both ends of it, and those
 connections close when that road closes. Otherwise a flooded hospital driveway would still count as reachable. The same goes for
@@ -270,6 +275,8 @@ OpenStreetMap is useful as a cross-check; its license terms apply to derived dat
 - Shelters wait until their license is confirmed.
 
 **Settled (Robert, 2026-12-25)**
+- Closures are drawn once per road between junctions.
+- People may be placed up to 2 km from a road.
 - Access to services is version 5.
 - Users can choose the types of service, and results cover travel time getting worse, not only access lost.
 - 5.0 needs simulation examples, tightened documentation, and a multi-agent review with strong testing before release.

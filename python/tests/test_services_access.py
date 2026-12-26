@@ -12,9 +12,11 @@ from gravel import services  # noqa: E402
 from gravel.services._access import _weighted_quantile  # noqa: E402
 from gravel.services._network import (  # noqa: E402
     Attached,
+    RoadClosures,
     RoadSnapper,
     ServiceNetwork,
     road_arrays,
+    road_ids,
     usable_edges,
 )
 
@@ -191,16 +193,141 @@ def test_everyone_cut_off_still_summarizes():
 # --- random runs ------------------------------------------------------------
 
 
-def test_runs_use_the_same_draws_as_stochastic_fragility():
+def twins_of(graph):
+    zero = np.zeros(graph.edge_count)
+    return np.asarray(gravel.FailureSampler(graph, zero, pair_directions=True).twins)
+
+
+def cut_off(graph, chance, at=4.5, runs=3000, **kw):
+    r = run(graph, facilities(("general", 0.0)), people((at, 1)), edge_probabilities=chance,
+            runs=runs, **kw)
+    return np.isinf(r.minutes_after["hospital"][:, 0])
+
+
+@pytest.mark.parametrize("pieces", [5, 60])
+def test_a_road_closes_as_often_however_finely_it_is_drawn(pieces):
+    n = pieces + 1
+    edges = [e for i in range(pieces) for e in ((i, i + 1, 60.0), (i + 1, i, 60.0))]
+    g = make_graph(n, edges, [(35.0, -83.0 + STEP * 5 * i / pieces) for i in range(n)])
+    assert cut_off(g, np.full(g.edge_count, 0.3)).mean() == pytest.approx(0.3, abs=0.03)
+
+
+def test_a_junction_starts_a_new_road():
+    # The same street with a side road at junction 2: now two roads, each closing on its own.
+    edges = [e for i in range(5) for e in ((i, i + 1, 600.0), (i + 1, i, 600.0))]
+    edges += [(2, 6, 600.0), (6, 2, 600.0)]
+    g = make_graph(7, edges, [(35.0, -83.0 + STEP * i) for i in range(6)]
+                   + [(35.0 + STEP, -83.0 + STEP * 2)])
+    assert len(np.unique(road_ids(g, twins_of(g)))) == 3
+    closed = cut_off(g, np.full(g.edge_count, 0.3))
+    assert closed.mean() == pytest.approx(1 - 0.7**2, abs=0.03)
+
+
+def test_pieces_of_a_road_keep_their_own_probability():
     g = street()
-    p = np.full(g.edge_count, 0.3)
-    r = run(g, facilities(("general", 0.5)), people((4.5, 1)), edge_probabilities=p, runs=40,
-            seed=7)
-    s, t, _ = road_arrays(g)
-    draw = gravel.FailureSampler(g, p).draw
-    for k in range(40):
-        needed = draw(7 + k + 1)[(s < t) & (s < 5)]
-        assert np.isinf(r.minutes_after["hospital"][k, 0]) == needed.any()
+    chance = edge_mask(g, (1, 2), value=0.6, default=0.2)
+    chance[edge_mask(g, (3, 4))] = 0.0  # a bridge
+    closures = RoadClosures(g, twins_of(g), chance)
+    drawn = np.array([closures.draw(3, k) for k in range(4000)])
+    np.testing.assert_allclose(drawn.mean(axis=0), chance, atol=0.03)
+    risky, mild, bridge = edge_mask(g, (1, 2)), edge_mask(g, (0, 1), (2, 3)), chance == 0
+    assert not drawn[:, bridge].any()
+    # Whenever the milder pieces close, so does the riskier one.
+    assert drawn[drawn[:, mild].any(axis=1)][:, risky].all()
+
+
+def test_raising_a_probability_only_closes_more():
+    rng = np.random.default_rng(0)
+    s, t = rng.integers(0, 40, (2, 90))
+    edges = [e for u, v in zip(s, t, strict=True) if u != v for e in ((u, v, 1.0), (v, u, 1.0))]
+    g = make_graph(40, edges, rng.random((40, 2)))
+    low = rng.random(g.edge_count) * (rng.random(g.edge_count) < 0.5)
+    high = np.clip(low + 0.2, 0, 1)
+    twins = twins_of(g)
+    a, b = RoadClosures(g, twins, low), RoadClosures(g, twins, high)
+    assert all((a.draw(9, k) <= b.draw(9, k)).all() for k in range(50))
+
+
+def _roads_by_walking(graph, twins, pair):
+    """The same numbering by a plain search over edges, for comparison."""
+    s, t, _ = road_arrays(graph)
+    m = len(s)
+    touching = [set() for _ in range(graph.node_count)]
+    ends = [0] * graph.node_count
+    for e in range(m):
+        piece = min(e, twins[e]) if twins[e] >= 0 else e
+        if piece == e:
+            ends[s[e]] += 1
+            ends[t[e]] += 1
+        touching[s[e]].add(e)
+    links = [set() for _ in range(m)]
+    for e in range(m):
+        if ends[t[e]] == 2:
+            for f in touching[t[e]] - {e, twins[e]}:
+                links[e].add(f)
+                links[f].add(e)
+        if pair and twins[e] >= 0:
+            links[e].add(int(twins[e]))
+    out = [-1] * m
+    for e in range(m):
+        if out[e] < 0:
+            out[e], todo = e, [e]
+            while todo:
+                for f in links[todo.pop()]:
+                    if out[f] < 0:
+                        out[f] = e
+                        todo.append(f)
+    return np.unique(out, return_inverse=True)[1]
+
+
+@pytest.mark.parametrize("pair", [True, False])
+def test_road_numbers_match_a_plain_search(pair):
+    rng = np.random.default_rng(11)
+    for _ in range(150):
+        # Sparse, so many junctions join only two pieces, with loops, one-way and parallel roads.
+        n = int(rng.integers(2, 25))
+        edges = []
+        for _ in range(int(rng.integers(1, 2 * n))):
+            u, v = rng.integers(0, n, 2)
+            w = float(rng.integers(1, 5))
+            edges.append((u, v, w))
+            if rng.random() < 0.7:
+                edges.append((v, u, w))
+        g = make_graph(n, edges, rng.random((n, 2)) * 0.1 + [35, -83])
+        twins = twins_of(g)
+        np.testing.assert_array_equal(road_ids(g, twins, pair), _roads_by_walking(g, twins, pair))
+
+
+def test_parallel_roads_close_separately():
+    g = make_graph(4, [(0, 1, 60.0), (1, 0, 60.0), (1, 2, 60.0), (2, 1, 60.0), (1, 2, 90.0),
+                       (2, 1, 90.0), (2, 3, 60.0), (3, 2, 60.0)],
+                   [(35.0, -83.0 + STEP * i) for i in range(4)])
+    assert len(np.unique(road_ids(g, twins_of(g)))) == 4
+
+
+def test_a_negative_seed_is_refused():
+    with pytest.raises(ValueError, match="seed"):
+        run(street(), facilities(("a", 0.0)), people((1.0, 1)), seed=-1)
+
+
+def test_people_may_be_farther_from_a_road_than_facilities():
+    g = street()
+    north = 1000 / 111_195  # about 1 km
+    remote = services.Population.from_records(
+        [{"id": "p", "population": 7, "lat": 35 + north, "lon": -83 + STEP}],
+        source="T", date="2020")
+    r = run(g, facilities(("general", 0.0)), remote)
+    assert r.to_frame()["status"].tolist() == ["counted"]
+    assert "7 people are placed more than 500 m from a road" in r.summary()
+    assert "from a road" not in run(g, facilities(("general", 0.0)), people((1.0, 7))).summary()
+    with pytest.raises(ValueError, match="nobody"):
+        run(g, facilities(("general", 0.0)), remote, max_snap_m=900)
+    clinic = services.Facilities.from_records([
+        {"id": "c", "service": "clinic", "name": "C", "lat": 35 + north, "lon": -83,
+         "source": "T", "date": "2024-01-01"}])
+    with pytest.raises(ValueError, match="no clinic is within 500 m"):
+        run(g, clinic, people((1.0, 1)))
+    assert run(g, clinic, people((1.0, 1)), max_facility_snap_m=1100).runs == 1
 
 
 def test_same_seed_same_answer_at_any_thread_count():
@@ -234,7 +361,7 @@ def test_unpaired_directions_can_fail_alone():
     both = [np.isinf(run(*args, edge_probabilities=p, runs=400, direction=way,
                          pair_directions=False).minutes_after["hospital"]) for way in ("to", "from")]
     assert np.mean(both[0] != both[1]) > 0.2
-    assert np.isinf(alone.minutes_after["hospital"]).mean() == pytest.approx(0.75, abs=0.07)
+    assert np.isinf(alone.minutes_after["hospital"]).mean() == pytest.approx(0.5, abs=0.07)
 
 
 # --- against an independent all-pairs search --------------------------------
