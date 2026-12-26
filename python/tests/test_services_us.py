@@ -30,11 +30,16 @@ def _feature(n, **changes):
 @pytest.fixture
 def usgs(monkeypatch):
     """Serve ``layers`` ({layer number: features}); ``count`` overrides the claimed count."""
-    state = {"layers": {}, "count": None, "asked": []}
+    state = {"layers": {}, "count": None, "asked": [], "names": {}}
 
     def urlopen(request, timeout):
         url = urlparse(request.full_url)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
+        if not url.path.endswith("/query"):
+            layer = int(url.path.split("/")[-1])
+            service = next(s for s, number in us._LAYERS.items() if number == layer)
+            return io.BytesIO(json.dumps(
+                {"name": state["names"].get(layer, us.SERVICES[service])}).encode())
         layer = int(url.path.split("/")[-2])
         state["asked"].append((layer, query))
         rows = state["layers"].get(layer, [])
@@ -84,6 +89,12 @@ def test_records_without_an_origin_or_date_are_set_aside(usgs):
 def test_a_short_answer_is_an_error_not_a_short_list(usgs):
     usgs["layers"], usgs["count"] = {14: [_feature(1)]}, 5
     with pytest.raises(RuntimeError, match="5 hospital records here but sent 1"):
+        us.facilities(BOX)
+
+
+def test_a_renumbered_usgs_layer_is_an_error(usgs):
+    usgs["layers"], usgs["names"] = {14: [_feature(1)]}, {14: "Ambulance Services"}
+    with pytest.raises(RuntimeError, match="layer 14 holds 'Ambulance Services'"):
         us.facilities(BOX)
 
 
@@ -141,7 +152,7 @@ def test_population_reads_the_states_the_box_touches(monkeypatch):
 
     def urlopen(request, timeout):
         asked.append(request.full_url[-6:-4])
-        text = CENSUS if asked[-1] == "37" else CENSUS.split("\n")[0]
+        text = CENSUS if asked[-1] == "37" else CENSUS.split("\n")[0] + "\n"
         return io.BytesIO(text.encode())
 
     monkeypatch.setattr(_arcgis, "urlopen", urlopen)
@@ -163,6 +174,24 @@ def test_an_unexpected_census_page_is_an_error(monkeypatch):
     monkeypatch.setattr(_arcgis, "urlopen", lambda *a, **k: io.BytesIO(b"<html>moved</html>\n"))
     with pytest.raises(RuntimeError, match="unexpected contents"):
         us.population(BOX)
+
+
+@pytest.mark.parametrize("text, message", [
+    (CENSUS[:-30], "incomplete file"),                      # cut short
+    (CENSUS.replace("+35.310000", ""), "incomplete file"),  # a place with no latitude
+    (CENSUS.replace("LONGITUDE", "LON"), "unexpected contents"),
+])
+def test_a_damaged_census_file_is_an_error(monkeypatch, text, message):
+    monkeypatch.setattr(_arcgis, "urlopen", lambda *a, **k: io.BytesIO(text.encode()))
+    with pytest.raises(RuntimeError, match=message):
+        us.population(BOX)
+
+
+def test_population_with_thousands_separators():
+    rows = [{"lat": 35, "lon": -83, "population": v} for v in ("950", "1,234", "2,410,000", "12,34")]
+    p = Population.from_records(rows, source="Census", date=2020)
+    assert p.table["population"].tolist() == [950, 1234, 2410000]
+    assert p.rejected["reason"].tolist() == ["population not readable"]
 
 
 def test_population_from_your_own_list():

@@ -97,6 +97,21 @@ def test_place_on_a_closed_road_is_cut_off():
     assert np.isinf(r.minutes_after["hospital"][0]).tolist() == [True, False]
 
 
+@pytest.mark.parametrize("at, roads", [(0.5, [(0, 1)]), (0.0, [(0, 1)]), (2.0, [(1, 2), (2, 3)])])
+@pytest.mark.parametrize("direction", ["to", "from"])
+def test_sharing_a_point_with_a_facility_does_not_help_if_its_roads_close(at, roads, direction):
+    g = street()
+    fs, who = facilities(("same", at), ("far", 5.0)), people((at, 10), (4.0, 10))
+    r = run(g, fs, who, closed=edge_mask(g, *roads), direction=direction)
+    assert r.minutes_before["hospital"].tolist() == pytest.approx([0, 10])
+    assert r.minutes_after["hospital"][0].tolist() == pytest.approx([np.inf, 10])
+    assert r.runs_frame()["cut_off"].tolist() == [10]
+    # One open road is enough to still be there.
+    if len(roads) > 1:
+        r = run(g, fs, who, closed=edge_mask(g, roads[0]), direction=direction)
+        assert r.minutes_after["hospital"][0, 0] == 0
+
+
 def test_slowdown_stretches_time_but_cuts_nobody_off():
     g = street()
     slow = edge_mask(g, (1, 2), value=3.0, default=1.0)
@@ -387,8 +402,16 @@ def _brute(graph, twins, weight, edge, along, sources, goals):
         return [(s[e], part(x, back), part(x, weight[e])),
                 (t[e], part(1 - x, weight[e]), part(1 - x, back))]
 
+    def stranded(i):  # every road that touches the place is closed
+        e, x = edge[i], along[i]
+        node = s[e] if x == 0 else t[e] if x == 1 else None
+        touching = [e, twins[e]] if node is None else np.flatnonzero((s == node) | (t == node))
+        return all(np.isinf(weight[r]) for r in touching if r >= 0)
+
     out = np.full((len(sources), len(goals)), np.inf)
     for a, i in enumerate(sources):
+        if stranded(i):
+            continue
         for b, j in enumerate(goals):
             best = min(leave + d[u, v] + arrive
                        for u, leave, _ in ends(i) for v, _, arrive in ends(j))
@@ -472,9 +495,31 @@ def test_one_way_stub_is_not_attached_to():
 def test_warns_when_a_closer_facility_is_off_the_map():
     g = street()
     fs = facilities(("east", 5.0), ("over_the_line", -1.0))
-    with pytest.warns(UserWarning, match="70 people live closer to a listed hospital"):
+    with pytest.warns(UserWarning, match="70 people live closer to one of them"):
         r = services.access(g, fs, people((0.0, 70), (4.0, 30)))
-    assert "Use a larger map" in r.summary()
+    assert "1 of the 2 facilities listed as hospital were not used: 1 outside this" in r.summary()
+    assert "use a larger map" in r.summary()
+
+
+def test_facilities_that_were_not_used_are_always_mentioned():
+    # "far" has its longitude's minus sign missing; "lane" is mid-map but 600 m from the road.
+    rows = [{"id": i, "service": "hospital", "lat": lat, "lon": lon, "source": "T", "date": 2024}
+            for i, lat, lon in (("a", 35.0, -82.99), ("far", 35.0, 82.98), ("lane", 35.0054, -82.97))]
+    fs = services.Facilities.from_records(rows)
+    edges = [e for i in range(6) for e in ((i, i + 1, 600), (i + 1, i, 600))]
+    g = make_graph(7, edges, [(35.0, -83.0 + STEP * i) for i in range(6)] + [(35.03, -82.95)])
+    r = run(g, fs, people((1, 10), (1.5, 10)), closed_facilities="far")
+    assert ("2 of the 3 facilities listed as hospital were not used: 1 outside this road map and 1 "
+            "more than 500 m from a road on it.") in r.summary()
+    assert "Facilities closed: far." in r.summary()
+    assert "closing far changes nothing" in r.summary()
+    # A point on the other side of the world does not vouch for the surroundings.
+    assert "the list has none just beyond it" in r.summary()
+    r = run(g, fs, people((4, 10)))
+    assert "10 people live closer to one of them" in r.summary()
+    assert "raise max_facility_snap_m" in r.summary() and "larger map" not in r.summary()
+    r = run(g, fs, people((4, 10)), max_facility_snap_m=1000)
+    assert "facilities placed more than 500 m from a road: 1." in r.summary()
 
 
 @pytest.mark.parametrize("change, message", [
@@ -496,12 +541,103 @@ def test_bad_edge_values_are_refused(change, message):
     ({"closed": np.zeros(3, bool)}, "one value per directed edge"),
     ({"runs": 0}, "runs"),
     ({"time_limits": [0]}, "time_limits"),
+    ({"time_limits": [np.inf]}, "time_limits"),
+    ({"time_limits": "15"}, "time_limits"),
     ({"direction": "sideways"}, "direction"),
     ({"direction": {"school": "to"}}, "school"),
 ])
 def test_bad_options_are_refused(kw, message):
     with pytest.raises(ValueError, match=message):
         run(street(), facilities(("a", 0.5)), people((1, 1)), **kw)
+
+
+def test_one_facility_or_limit_may_be_given_bare():
+    g, fs, who = street(), facilities(("1", 0.0), ("2", 1.0), ("12", 5.0)), people((5, 10))
+    r = run(g, fs, who, closed_facilities="12", time_limits=45)
+    assert r.time_limits == (45.0,)
+    assert r.minutes_after["hospital"][0, 0] == pytest.approx(40)  # to "2", which stays open
+
+
+@pytest.mark.parametrize("bad, message", [
+    ([-1.0], "negative or missing travel time: 1"), ([np.nan], "negative or missing travel time: 1"),
+    ([-1.0, -1.0], "negative or missing travel time: 2"),
+])
+def test_bad_road_times_are_refused(bad, message):
+    source, target, weight = (np.array(v) for v in street().to_coo())
+    weight[:len(bad)] = bad
+    g = make_graph(6, list(zip(source, target, weight, strict=True)),
+                   street().node_coordinates())
+    with pytest.raises(ValueError, match=message):
+        run(g, facilities(("a", 0.5)), people((1, 1)))
+
+
+def test_wrong_kinds_of_argument_are_named():
+    g, fs, who = street(), facilities(("a", 0.5)), people((1, 1))
+    with pytest.raises(TypeError, match="graph must be a Graph, not tuple"):
+        run((g, None), fs, who)
+    with pytest.raises(TypeError, match="facilities must be a Facilities, not Population"):
+        run(g, who, fs)
+
+
+@pytest.mark.parametrize("minutes, warned", [(1.0, False), (1 / 60, True), (60.0, True)])
+def test_warns_when_road_times_are_not_seconds(minutes, warned):
+    # Blocks are 911 m: 55 km/h, then the same roads in minutes, then far too slow.
+    r = run(street(minutes=minutes), facilities(("a", 0.5)), people((1, 1)))
+    assert ("Check their units" in r.summary()) == warned
+
+
+def test_a_hazard_that_touches_nothing_is_mentioned():
+    g = street()
+    r = run(g, facilities(("a", 0.5)), people((1, 1)), edge_probabilities=np.zeros(g.edge_count),
+            closed=edge_mask(g, (3, 4)))
+    assert "Of 10 road edges: 2 closed, 0 at risk of closing." in r.summary()
+    assert "edge_probabilities did not affect any road" in r.summary()
+
+
+def test_service_names_are_matched_loosely():
+    r = run(street(), facilities(("a", 0.5, "Fire Station"), ("b", 0.5, "fire_station")),
+            people((1, 1)))
+    assert r.direction == {"Fire Station": "from", "fire_station": "from"}
+    assert "'Fire Station' and 'fire_station' are treated as different services" in r.summary()
+
+
+def test_summary_without_a_travel_time_ratio():
+    r = run(street(), facilities(("a", 0.5)), people((0.5, 10)))
+    assert "nan" not in r.summary() and "0 at worst\n" in r.summary()
+
+
+def test_both_directions_take_the_larger_probability():
+    g = street()
+    source, target, _ = road_arrays(g)
+    chance = np.where((source == 1) & (target == 2), 0.6, 0.0)
+    twins = np.asarray(gravel.FailureSampler(g, chance).twins)
+    draws = np.array([RoadClosures(g, twins, chance).draw(1, r) for r in range(400)])
+    out, back = np.flatnonzero(chance)[0], twins[np.flatnonzero(chance)[0]]
+    assert (draws[:, out] == draws[:, back]).all()
+    assert draws[:, out].mean() == pytest.approx(0.6, abs=0.08)
+    alone = np.array([RoadClosures(g, twins, chance, False).draw(1, r) for r in range(50)])
+    assert not alone[:, back].any()
+
+
+def test_parallel_roads_that_take_equally_long_keep_their_own_risk():
+    # Road A (at risk) is listed first one way and last the other; road B is safe.
+    coords = [(35.0, -83.0 + STEP * i) for i in range(4)]
+    edges = [(0, 1, 60), (1, 0, 60), (1, 2, 60), (1, 2, 60), (2, 1, 60), (2, 1, 60), (2, 3, 60),
+             (3, 2, 60)]
+    g = make_graph(4, edges, coords)
+    source, target, _ = road_arrays(g)
+    chance = np.zeros(8)
+    chance[np.flatnonzero((source == 1) & (target == 2))[0]] = 0.5
+    chance[np.flatnonzero((source == 2) & (target == 1))[1]] = 0.5
+    r = run(g, facilities(("a", 0.0)), people((3, 10)), edge_probabilities=chance, runs=200)
+    assert r.to_frame()["cut_off"].tolist() == [0.0]
+
+
+def test_too_many_runs_to_hold_is_an_error():
+    g = street()
+    with pytest.raises(ValueError, match="would need .* GB; use fewer runs"):
+        run(g, facilities(("a", 0.5)), people((1, 1)), runs=10**10,
+            edge_probabilities=np.full(g.edge_count, 0.5))
 
 
 def test_nothing_near_a_road_is_an_error():

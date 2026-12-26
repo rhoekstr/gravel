@@ -275,12 +275,14 @@ if HAS_ARROW:
 # are lazy-imported inside the functions that need them (`pip install
 # gravel-fragility[interop]`):
 #   interop  — NetworkX / GeoPandas adapters
+#   services — access to hospitals, fire stations and other services
 #   viz      — fragility results -> plot-ready GeoDataFrames (visualization data bridge)
 from . import (  # noqa: E402
     _frames,  # noqa: F401 - attaches to_frame() to the result classes
     datasets,
     flow,
     interop,
+    services,
     viz,
 )
 from .datasets._hazard import hazard_edge_probabilities  # noqa: E402
@@ -370,7 +372,7 @@ __all__ = [
     "EdgeConfidence", "estimate_osm_confidence", "confidence_from_array",
     # Export / interop / viz
     "HAS_ARROW", "route_to_geojson", "location_fragility_to_geojson",
-    "write_fragility_jsonl", "interop", "viz", "datasets",
+    "write_fragility_jsonl", "interop", "viz", "datasets", "services",
     # Dataset catalog / info-pull (2.6)
     "DatasetKind", "Domain", "Geometry", "Temporal", "Coverage", "Access", "Feature",
     "DatasetInfo", "dataset_catalog",

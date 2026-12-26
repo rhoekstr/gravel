@@ -105,6 +105,9 @@ def road_ids(graph, twins, pair_directions: bool = True) -> np.ndarray:
 class RoadClosures:
     """Draws which edges close in each run, one random number per road.
 
+    With ``pair_directions``, both directions of a road take the larger of their two probabilities,
+    as :func:`gravel.stochastic_fragility` does.
+
     Each edge closes when its road's number falls below the edge's own probability. So an edge
     closes as often as its probability says, pieces of one road at equal risk close together, and
     drawing a road in more pieces does not make it likelier to close. For a given ``seed`` and run
@@ -114,6 +117,9 @@ class RoadClosures:
 
     def __init__(self, graph, twins, probabilities, pair_directions: bool = True):
         road = road_ids(graph, twins, pair_directions)
+        if pair_directions:
+            back = np.where(twins >= 0, twins, np.arange(len(twins)))
+            probabilities = np.maximum(probabilities, probabilities[back])
         self._edges = np.flatnonzero(probabilities > 0)
         self._road, self._chance = road[self._edges], probabilities[self._edges]
         self._roads = int(road.max(initial=-1)) + 1
@@ -236,6 +242,13 @@ class ServiceNetwork:
         self._m = m
         road_from = np.r_[source, a, b[back]]
         road_to = np.r_[target, b, a[back]]
+        # The roads at each start, to tell when someone attached at the same point is cut off.
+        self._starts = np.unique(self.node[np.concatenate(groups)])
+        place_of = np.full(self._nodes, -1, np.int64)
+        place_of[self._starts] = np.arange(len(self._starts))
+        ends = np.r_[place_of[road_from], place_of[road_to]]
+        self._start_road = np.flatnonzero(ends >= 0) % len(road_from)
+        self._start_of_road = ends[ends >= 0]
         self._layouts = {}
         for way in set(outward):
             mine = [k for k, o in enumerate(outward) if o == way]
@@ -264,6 +277,11 @@ class ServiceNetwork:
             pieces[closed[self._parent]] = np.inf
         weight[self._replaced] = np.inf
 
+        times = np.concatenate([weight, pieces])
+        open_start = np.zeros(self._nodes, bool)
+        open_start[self._starts[self._start_of_road[np.isfinite(times[self._start_road])]]] = True
+        stranded = self._starts[~open_start[self._starts]]
+
         at = self.node[wanted]
         time = np.full((len(self._groups), len(wanted)), np.inf)
         nearest = np.full((len(self._groups), len(wanted)), -1, np.int64)
@@ -273,11 +291,14 @@ class ServiceNetwork:
                 else np.where(shut[self._groups[k]], np.inf, 0.0)
                 for k in mine
             ]
-            graph = Graph(offsets, targets, np.concatenate([weight, pieces, *joins])[order])
+            graph = Graph(offsets, targets, np.concatenate([times, *joins])[order])
             for k, join in zip(mine, joins, strict=True):
                 found = dijkstra(graph, int(self._roots[k]))
                 time[k] = np.asarray(found.distances)[at]
                 nearest[k] = self._trace(np.asarray(found.predecessors), k, at, join)
+        # Sharing a point with a facility is no help if every road there is closed.
+        cut_off = np.isin(at, stranded)
+        time[:, cut_off], nearest[:, cut_off] = np.inf, -1
         return time, nearest
 
     def _trace(self, before, k, at, join):

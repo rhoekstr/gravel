@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
@@ -18,8 +19,12 @@ COLUMNS = ("id", "service", "name", "lat", "lon", "source", "originator", "date"
 _TEXT = ("id", "service", "name", "source", "originator", "address")
 _CORRECTION_COLUMNS = (
     "id", "action", "service", "name", "lat", "lon", "source", "date", "note",
-    "original_lat", "original_lon", "original_source", "original_date",
+    "original_lat", "original_lon", "original_source", "original_date", "original_originator",
+    "original_address",
 )
+_MISSING = frozenset({"", "nan", "none", "null", "nat", "<na>"})  # how tables spell "no value"
+_DAY_OR_MONTH = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?!\d)")
+_YEAR = re.compile(r"(?<![\d.:])(?:1[7-9]|2\d)\d\d")
 _EARTH_RADIUS_M = 6_371_008.8
 
 
@@ -33,7 +38,7 @@ def _pandas():
     return pandas
 
 
-def _parse_date(pd, value):
+def _parse_date(pd, value, day_first: bool = False):
     """A timezone-free UTC timestamp, or NaT if the value is missing or unreadable."""
     if isinstance(value, (float, np.floating)):
         value = int(value) if np.isfinite(value) and value == int(value) else None
@@ -42,6 +47,15 @@ def _parse_date(pd, value):
     if value is None or value is pd.NA or value is pd.NaT:
         return pd.NaT
     try:
+        if isinstance(value, str):
+            value = re.sub(r"^(\d{4})\.0+$", r"\1", value.strip())
+            numeric = _DAY_OR_MONTH.match(value)
+            # Without a year, pandas fills in today: "00:00.0" and "now" are not dates.
+            if not (numeric or _YEAR.match(value) or _YEAR.search(value)) or re.fullmatch(
+                    r"\d+\.\d+", value):
+                return pd.NaT
+            if numeric and day_first:
+                value = pd.to_datetime(value, dayfirst=True)
         stamp = pd.Timestamp(value)
     except (ValueError, TypeError, OverflowError):
         return pd.NaT
@@ -53,7 +67,21 @@ def _parse_date(pd, value):
 
 
 def _dates(pd, values):
-    known = {v: _parse_date(pd, v) for v in values.dropna().unique()}
+    """Read a column of dates, taking 03/12/2021 the same way throughout.
+
+    That is month first, unless another value in the column can only be day first. If some can only
+    be one and some only the other, the ones that could be either are unreadable.
+    """
+    numeric = {v: _DAY_OR_MONTH.match(v.strip()) for v in values.dropna().unique()
+               if isinstance(v, str)}
+    parts = {v: (int(m[1]), int(m[2])) for v, m in numeric.items() if m}
+    day_first = any(a > 12 for a, _ in parts.values())
+    unclear = set()
+    if day_first and any(b > 12 for _, b in parts.values()):
+        unclear = {v for v, (a, b) in parts.items() if a <= 12 and b <= 12 and a != b}
+    known = {v: pd.NaT if v in unclear
+             else _parse_date(pd, v, day_first and parts.get(v, (0, 13))[1] <= 12)
+             for v in values.dropna().unique()}
     parsed = [known.get(v, pd.NaT) if not pd.isna(v) else pd.NaT for v in values]
     return pd.Series(pd.DatetimeIndex(parsed, dtype="datetime64[ns]"), values.index)
 
@@ -73,7 +101,7 @@ def _latest_allowed(pd):
 
 def _need_text(value, what: str) -> str:
     text = "" if value is None else str(value).strip()
-    if not text or text.lower() == "nan":
+    if text.lower() in _MISSING:
         raise ValueError(f"{what} is required")
     return text
 
@@ -85,10 +113,12 @@ def _need_location(lat, lon) -> tuple[float, float]:
     return lat, lon
 
 
-def _location_checks(table):
+def _location_checks(pd, raw, table):
     """Reasons a ``lat`` / ``lon`` pair cannot be used, with the rows each applies to."""
     lat, lon = table["lat"], table["lon"]
     return (
+        ("location not readable",
+         _unreadable(pd, raw, "lat", lat) | _unreadable(pd, raw, "lon", lon)),
         ("no location", lat.isna() | lon.isna()),
         ("location out of range", (lat.abs() > 90) | (lon.abs() > 180)),
         ("location is 0, 0", (lat == 0) & (lon == 0)),
@@ -109,10 +139,22 @@ def _nothing_usable(what: str, reason) -> ValueError:
     return ValueError(f"no usable {what}: {detail}")
 
 
-def _tidy(pd, records, columns, required):
-    """Rename to our column names, and say plainly which required one is missing."""
-    raw = _points_to_columns(records) if hasattr(records, "geometry") else pd.DataFrame(records)
+def _tidy(pd, records, columns, required, known):
+    """Rename to our column names, and say plainly which required one is missing.
+
+    ``Source`` or ``DATE`` counts as ours unless the exact name is there too.
+    """
+    is_geo = hasattr(records, "crs") and hasattr(records, "geometry")
+    raw = _points_to_columns(records) if is_geo else pd.DataFrame(records)
+    absent = sorted(str(c) for c in columns or {} if c not in raw.columns)
+    if absent and len(raw.columns):
+        raise ValueError(
+            f"columns= names {', '.join(absent)}, which is not in the data; "
+            f"found {sorted(map(str, raw.columns))}")
     raw = raw.rename(columns=columns or {}).reset_index(drop=True)
+    ours = {c: str(c).strip().lower() for c in raw.columns}
+    raw = raw.rename(columns={
+        c: name for c, name in ours.items() if name in known and name not in raw.columns})
     if raw.columns.duplicated().any():
         repeated = sorted({str(c) for c in raw.columns[raw.columns.duplicated()]})
         raise ValueError(f"more than one column is called {', '.join(repeated)}")
@@ -128,12 +170,18 @@ def _tidy(pd, records, columns, required):
 def _text_column(pd, raw, name):
     values = raw[name] if name in raw.columns else pd.Series(None, raw.index, dtype=object)
     text = values.astype("string").str.strip()
-    return text.mask(text == "")
+    blank = {""} if name == "name" else _MISSING  # a place may really be called None
+    return text.mask(text.str.lower().isin(blank))
 
 
 def _number_column(pd, raw, name):
     values = raw[name] if name in raw.columns else pd.Series(np.nan, raw.index)
     return pd.to_numeric(values, errors="coerce").astype(float)
+
+
+def _unreadable(pd, raw, name, parsed):
+    """Rows where something was given but could not be read as a number."""
+    return parsed.isna() & _text_column(pd, raw, name).notna()
 
 
 def _row_ids(pd, raw):
@@ -150,7 +198,7 @@ def _distance_m(lat1, lon1, lat2, lon2):
     return 2 * _EARTH_RADIUS_M * np.arcsin(np.sqrt(np.clip(h, 0, 1)))
 
 
-@dataclass(frozen=True, repr=False)
+@dataclass(frozen=True, repr=False, eq=False)
 class Facilities:
     """A list of facilities in which every location has a source.
 
@@ -164,7 +212,7 @@ class Facilities:
     table: pd.DataFrame
     #: Rows that were set aside, as they arrived, with a ``reason``.
     rejected: pd.DataFrame
-    #: Every correction made, with the original location, source and date.
+    #: Every correction made, with everything the original record said.
     corrections: pd.DataFrame
     #: One stamp per download, for facilities that were fetched.
     provenance: tuple[Provenance, ...] = field(default=())
@@ -191,13 +239,14 @@ class Facilities:
         points supply ``lat`` and ``lon``.
 
         ``name``, ``address``, ``originator`` (who recorded the location; the source, if not given)
-        and ``id`` are optional. Without an ``id`` column, rows are numbered ``row 1``, ``row 2`` and so on.
+        and ``id`` are optional. Write dates as ``YYYY-MM-DD``: ``03/12/2021`` is read month first
+        unless another date in the column can only be day first. Without an ``id`` column, rows are numbered ``row 1``, ``row 2`` and so on.
 
         A row that lacks a required value, or has an unusable one, goes to :attr:`rejected` with
         the reason. A list in which no row is usable raises ``ValueError``; an empty list does not.
         """
         pd = _pandas()
-        raw = _tidy(pd, records, columns, ("lat", "lon"))
+        raw = _tidy(pd, records, columns, ("lat", "lon"), COLUMNS)
         out = pd.DataFrame(index=raw.index)
         for name in _TEXT:
             out[name] = _text_column(pd, raw, name)
@@ -224,7 +273,7 @@ class Facilities:
             ("no date", ~has_date),
             ("date not readable", out["date"].isna()),
             ("date in the future", out["date"] > _latest_allowed(pd)),
-            *_location_checks(out),
+            *_location_checks(pd, raw, out),
         )
         reason = _first_reason(pd, checks, raw.index)
         usable = reason.isna()
@@ -236,7 +285,7 @@ class Facilities:
         return cls(
             table=out.loc[usable, list(COLUMNS)].reset_index(drop=True),
             rejected=raw.loc[~usable].assign(reason=reason[~usable]).reset_index(drop=True),
-            corrections=pd.DataFrame(columns=list(_CORRECTION_COLUMNS)),
+            corrections=_correction_rows(pd, []),
             provenance=tuple(provenance),
         )
 
@@ -307,9 +356,10 @@ class Facilities:
         source, date = self._evidence(source, date)
         service, name = _need_text(service, "service"), _need_text(name, "name")
         taken = set(self.table["id"])
+        used = taken | set(self.corrections["id"])  # an automatic id is never given out twice
         if id is None:
             count = 1
-            while f"added {count}" in taken:
+            while f"added {count}" in used:
                 count += 1
             id = f"added {count}"
         id = _need_text(id, "id")
@@ -407,11 +457,13 @@ class Facilities:
 
     def _corrected(self, table, action, original, lat, lon, source, date, note) -> Facilities:
         pd = _pandas()
-        entry = pd.DataFrame([{
+        entry = _correction_rows(pd, [{
             "id": original["id"], "action": action, "service": original["service"],
             "name": original["name"], "lat": lat, "lon": lon, "source": source, "date": date,
             "note": note, "original_lat": original["lat"], "original_lon": original["lon"],
             "original_source": original["source"], "original_date": original["date"],
+            "original_originator": original["originator"],
+            "original_address": original["address"],
         }])
         return replace(self, table=table, corrections=_stack(pd, self.corrections, entry))
 
@@ -420,6 +472,9 @@ def combine(*lists: Facilities) -> Facilities:
     """Join several lists into one. Ids must not repeat across them; nothing is merged."""
     if not lists:
         raise ValueError("combine needs at least one list")
+    for f in lists:
+        if not isinstance(f, Facilities):
+            raise TypeError(f"combine takes Facilities one by one, combine(a, b), not {type(f)}")
     pd = _pandas()
     table = _stack(pd, *(f.table for f in lists))
     repeated = table["id"][table["id"].duplicated()]
@@ -431,6 +486,14 @@ def combine(*lists: Facilities) -> Facilities:
         corrections=_stack(pd, *(f.corrections for f in lists)),
         provenance=tuple(p for f in lists for p in f.provenance),
     )
+
+
+def _correction_rows(pd, rows):
+    """Rows for the corrections table, with the same column types however many there are."""
+    table = pd.DataFrame(rows, columns=list(_CORRECTION_COLUMNS))
+    types = {c: "float64" if c.endswith(("lat", "lon")) else
+             "datetime64[ns]" if c.endswith("date") else "string" for c in _CORRECTION_COLUMNS}
+    return table.astype(types)
 
 
 def _stack(pd, *frames):
