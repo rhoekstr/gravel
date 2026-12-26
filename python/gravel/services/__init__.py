@@ -1,5 +1,19 @@
 """gravel.services — who can still reach a hospital, fire station or other service.
 
+::
+
+    from gravel import services
+    from gravel.datasets import osm
+    from gravel.services import us
+
+    graph = osm.load("region.osm.pbf")
+    area = (-84.4, 35.0, -82.7, 35.8)
+    result = services.access(
+        graph, us.facilities(area, ["hospital", "fire_station"]), us.population(area),
+        edge_probabilities=chance_of_closing,
+    )
+    print(result.summary())
+
 A consumer layer built on Gravel's public API; nothing else in Gravel depends on it. It works for
 any road graph and any list of facilities.
 
@@ -20,7 +34,8 @@ Needs pandas: ``pip install gravel-fragility[datasets]``.
 
 from __future__ import annotations
 
+from ._access import AccessResult, access
 from ._facilities import Facilities, combine
 from ._population import Population
 
-__all__ = ["Facilities", "Population", "combine"]
+__all__ = ["AccessResult", "Facilities", "Population", "access", "combine"]

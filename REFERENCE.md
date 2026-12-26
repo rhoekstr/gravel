@@ -4551,3 +4551,81 @@ people = us.population(area)
   [`usgs_facility_check.csv`](https://github.com/rhoekstr/gravel/blob/main/data/sample-results/usgs_facility_check.csv).
 - A type with none in the area gives a warning. If USGS cannot be reached, or sends fewer records than it says it has, you get
   an error rather than a short list.
+
+### 39.4 Access before and after (`services.access`)
+
+```python
+from gravel import services
+from gravel.datasets import osm
+from gravel.services import us
+
+graph = osm.load("region.osm.pbf")             # the full road map, with travel times
+area = (-84.4, 35.0, -82.7, 35.8)
+
+result = services.access(
+    graph,
+    us.facilities(area, services=["hospital", "fire_station"]),
+    us.population(area),
+    edge_probabilities=chance_of_closing,      # one value per directed edge
+    slowdown=times_longer,                     # 1 = normal, 3 = takes three times as long
+    time_limits=[15, 30, 60],                  # minutes
+    runs=200, seed=1,
+)
+print(result.summary())
+```
+
+Each type of service is analyzed on its own. Trips start or end partway along a road, exactly where the place meets it.
+
+| Option | Meaning |
+|---|---|
+| `closed` | True where a road is closed in every run |
+| `edge_probabilities` | Chance that each edge closes. Drawn once per road in each run; see below. |
+| `slowdown` | How many times longer each road takes, 1 or more. The road stays open. |
+| `closed_facilities` | Ids of facilities that stop operating |
+| `runs`, `seed` | Used only when `edge_probabilities` leaves something to chance; otherwise there is one run. The same seed gives each road the same random numbers in every scenario. |
+| `time_limits` | Minutes, for the "within 30 minutes" shares |
+| `direction` | `"to"`: people travel to the service. `"from"`: it travels to them. One value, or `{service: direction}`. Ambulances, fire stations and police default to `"from"`, everything else to `"to"`. |
+| `max_snap_m` | How far people may be from a road, 2,000 m by default. A rural block group's center is often well off the road. |
+| `max_facility_snap_m` | How far a facility may be from a road, 500 m by default |
+| `pair_directions` | Both directions of a road close together, on by default |
+
+| Result | Contents |
+|---|---|
+| `summary()` | People cut off, extra minutes, shares within each time limit, then the sources and their ages |
+| `to_frame()` | One row per place and service |
+| `runs_frame()` | One row per run and service, in people |
+| `facility_frame()` | How many people each facility is nearest to, before and after |
+| `minutes_before`, `minutes_after` | The minutes themselves, by service: places, and runs × places. Infinite means cut off. |
+| `notes` | Anything that could make the numbers misleading |
+
+**How roads close**
+
+A map draws one road as many short edges, about six on average on a full OSM map. Drawing each edge separately would make a road likelier
+to close just because it is drawn in more pieces. So each run draws one random number per *road*, meaning everything between two
+junctions, and an edge closes when that number is below the edge's own probability.
+
+- Every edge still closes as often as its probability says.
+- Stretches of one road at equal risk close together. A stretch at higher risk can close while the rest stays open, and a
+  bridge at zero never closes.
+- Different roads are independent, which understates how a real flood closes many nearby roads at once.
+- `stochastic_fragility` draws per edge, so its runs differ from these on a full map. On a simplified graph an edge already is
+  a road.
+- Averages settle slowly on large maps, because a few closures can decide access for many people. Compare two seeds before
+  quoting a number; if they disagree, raise `runs`.
+- With the same seed, raising a probability only ever closes more roads, so differences between two scenarios come from the
+  scenarios and not from luck.
+
+**Reading the numbers**
+
+- **"Cut off" means no open route to any listed facility of that type on this map.** People with no route even before, or too far
+  from a road, are reported separately and left out of the shares.
+- **A place depends on the one road it is attached to.** The Census gives one point per block group, so when that road closes,
+  everyone in the block group counts as cut off. Real households are spread over many roads. Treat results for a single block
+  group as rough.
+- **Extra minutes are averages over people who can still get there.** Read them with the number cut off: closing more roads can
+  lower the average by removing the longest trips.
+- **Travel times come from the road map's assumed speeds**, with no traffic, turn delays, dispatch time or time to leave the house.
+- **Use a map larger than the area you are studying.** You get a warning if a facility that is off the map is closer, in a
+  straight line, than the one someone was matched with.
+- Map fragments with fewer than 100 junctions and one-way dead ends are never used to attach a place.
+- Do not use a simplified graph: removing or merging roads changes which ones a trip depends on.
