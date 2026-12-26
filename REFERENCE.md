@@ -74,6 +74,7 @@ Gravel is a C++ library (with Python bindings) for road network routing and vuln
     - 36.8 [Network substrates](#368-network-substrates)
 37. [Flow layer — traffic assignment](#37-flow-layer--traffic-assignment-gravelflow-experimental)
 38. [Synthetic graphs, validation and serialization](#38-synthetic-graphs-validation-and-serialization)
+39. [Access to services](#39-access-to-services-gravelservices)
 
 ---
 
@@ -4454,3 +4455,56 @@ The `_mmap` variants read through a memory map, which avoids buffering large fil
 | `graph_from_endpoints` (C++, `gravel/core/graph_build.h`) | Build a graph from edge endpoint coordinates, merging endpoints that round to the same place. Used by `interop.from_geodataframe`. |
 | `simplify_edge_geometry` (C++, `gravel/core/edge_geometry.h`) | Thin out road shapes (Douglas–Peucker) before drawing them. |
 | `network_disruption` (C++, `gravel/analysis/network_disruption.h`) | Connectivity-loss curve and the stage at which each edge is stranded. Used by `viz.connectivity_curve` and `viz.disconnection_rounds`. |
+
+---
+
+## 39. Access to services (`gravel.services`)
+
+Who can still reach a hospital, fire station or other service. A Python layer on the public API that needs pandas
+(`pip install gravel-fragility[datasets]`).
+
+### 39.1 Facilities
+
+`Facilities` is a list of places in which **every location has a source and a date**.
+
+```python
+from gravel import services
+
+places = services.Facilities.from_csv(
+    "pharmacies.csv",
+    service="pharmacy", source="State pharmacy board", date="2026-11-01",
+    columns={"Latitude": "lat", "Longitude": "lon"},
+)
+print(places.summary())
+```
+
+| Column | Required | Meaning |
+|---|---|---|
+| `lat`, `lon` | yes | WGS 84 degrees. A GeoDataFrame's points supply them. |
+| `service` | yes | The type of service. Any name you like. |
+| `source` | yes | Where the location came from. |
+| `date` | yes | When the source last updated the record. Not proof that the place is still open. |
+| `id` | no | Must be unique. Without this column, rows are numbered `row 1`, `row 2`, … |
+| `name`, `originator` | no | `originator` is who recorded the location; the source, if not given. |
+
+`service`, `source`, `date` and `originator` can also be given once as arguments, which fill only the rows that have none.
+
+| Member | Description |
+|---|---|
+| `from_records(records, *, service, source, date, originator, columns)` | From a DataFrame, a GeoDataFrame of points, or a list of dicts. |
+| `from_csv(path, ...)` | The same from a file. Text stays text, so ids keep leading zeros. |
+| `table` | The usable facilities, one row each. |
+| `rejected` | Rows set aside, as they arrived, with a `reason`: no source, no date, date in the future, location out of range and so on. |
+| `corrections` | Every correction, with the original location, source and date. |
+| `correct(id, lat, lon, *, source, date, note)` | Move a facility. |
+| `close(id, *, source, date, note)` | Remove one that no longer operates. |
+| `add(service, name, lat, lon, *, source, date, id, note)` | Add one that is missing. |
+| `without(*ids)` | Leave facilities out as a what-if. Not recorded as a correction. |
+| `only(*services)` | Keep these types. |
+| `since(date)` | Set aside records last updated before `date`. |
+| `possible_duplicates(within_m=100)` | Pairs of the same type that are close together. Nothing is merged. |
+| `summary()` | Counts, sources, record ages, corrections and rows set aside, as text. |
+| `services`, `provenance` | The types present; the download stamps, for fetched lists. |
+
+`services.combine(a, b, ...)` joins lists and raises if an id repeats. No method changes a list in place. A list in which no
+row is usable raises an error rather than returning nothing.

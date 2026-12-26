@@ -1,0 +1,406 @@
+"""The facility table: where services are, and where each location came from."""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    import pandas as pd
+
+    from ..datasets._provenance import Provenance
+
+COLUMNS = ("id", "service", "name", "lat", "lon", "source", "originator", "date")
+_TEXT = ("id", "service", "name", "source", "originator")
+_CORRECTION_COLUMNS = (
+    "id", "action", "service", "name", "lat", "lon", "source", "date", "note",
+    "original_lat", "original_lon", "original_source", "original_date",
+)
+_EARTH_RADIUS_M = 6_371_008.8
+
+
+def _pandas():
+    try:
+        import pandas
+    except ImportError as exc:  # pragma: no cover - environment dependent
+        raise ImportError(
+            "gravel.services needs pandas: pip install gravel-fragility[datasets]"
+        ) from exc
+    return pandas
+
+
+def _parse_date(pd, value):
+    """A timezone-free UTC timestamp, or NaT if the value is missing or unreadable."""
+    if isinstance(value, (float, np.floating)):
+        value = int(value) if np.isfinite(value) and value == int(value) else None
+    if isinstance(value, (int, np.integer)):
+        value = str(value)  # 2023 is a year; pandas would read a bare number as nanoseconds
+    if value is None or value is pd.NA or value is pd.NaT:
+        return pd.NaT
+    try:
+        stamp = pd.Timestamp(value)
+    except (ValueError, TypeError, OverflowError):
+        return pd.NaT
+    if pd.isna(stamp) or stamp.year < 1700:
+        return pd.NaT
+    if stamp.year > 2200:
+        return pd.Timestamp(year=2200, month=1, day=1)  # keeps "in the future", avoids overflow
+    return stamp.tz_convert("UTC").tz_localize(None) if stamp.tzinfo else stamp
+
+
+def _dates(pd, values):
+    known = {v: _parse_date(pd, v) for v in values.dropna().unique()}
+    parsed = [known.get(v, pd.NaT) if not pd.isna(v) else pd.NaT for v in values]
+    return pd.Series(pd.DatetimeIndex(parsed, dtype="datetime64[ns]"), values.index)
+
+
+def _one_date(pd, value, what: str):
+    stamp = _parse_date(pd, value)
+    if pd.isna(stamp):
+        raise ValueError(f"{what} is not a readable date: {value!r}")
+    return stamp
+
+
+def _latest_allowed(pd):
+    """Dates past this are in the future (one day of slack covers time zones)."""
+    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return pd.Timestamp(now) + pd.Timedelta(days=1)
+
+
+def _need_text(value, what: str) -> str:
+    text = "" if value is None else str(value).strip()
+    if not text or text.lower() == "nan":
+        raise ValueError(f"{what} is required")
+    return text
+
+
+def _need_location(lat, lon) -> tuple[float, float]:
+    lat, lon = float(lat), float(lon)
+    if not (abs(lat) <= 90 and abs(lon) <= 180) or (lat == 0 and lon == 0):
+        raise ValueError(f"not a usable location: lat={lat}, lon={lon}")
+    return lat, lon
+
+
+def _distance_m(lat1, lon1, lat2, lon2):
+    """Great-circle distance in meters (haversine)."""
+    lat1, lon1, lat2, lon2 = (np.radians(np.asarray(v, float)) for v in (lat1, lon1, lat2, lon2))
+    h = (np.sin((lat2 - lat1) / 2) ** 2
+         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * _EARTH_RADIUS_M * np.arcsin(np.sqrt(np.clip(h, 0, 1)))
+
+
+@dataclass(frozen=True, repr=False)
+class Facilities:
+    """A list of facilities in which every location has a source.
+
+    Build one with :meth:`from_records`, :meth:`from_csv` or a loader such as
+    ``gravel.services.us.facilities``. It never changes in place: methods that alter it return a
+    new one.
+    """
+
+    #: One row per usable facility: id, service, name, lat, lon, source, originator, date.
+    table: pd.DataFrame
+    #: Rows that were set aside, as they arrived, with a ``reason``.
+    rejected: pd.DataFrame
+    #: Every correction made, with the original location, source and date.
+    corrections: pd.DataFrame
+    #: One stamp per download, for facilities that were fetched.
+    provenance: tuple[Provenance, ...] = field(default=())
+
+    # --- building -----------------------------------------------------------
+
+    @classmethod
+    def from_records(
+        cls,
+        records,
+        *,
+        service: str | None = None,
+        source: str | None = None,
+        date=None,
+        originator: str | None = None,
+        columns: dict[str, str] | None = None,
+        provenance: Iterable[Provenance] = (),
+    ) -> Facilities:
+        """Build from a DataFrame, a GeoDataFrame of points, or a list of dicts.
+
+        Each row needs ``service``, ``lat``, ``lon``, ``source`` and ``date``. A value that is the
+        same for the whole list can be given as an argument, which fills the rows that have none.
+        ``columns`` renames your columns to these, as ``{"yours": "ours"}``. A GeoDataFrame's
+        points supply ``lat`` and ``lon``.
+
+        ``name``, ``originator`` (who recorded the location; the source, if not given) and ``id``
+        are optional. Without an ``id`` column, rows are numbered ``row 1``, ``row 2`` and so on.
+
+        A row that lacks a required value, or has an unusable one, goes to :attr:`rejected` with
+        the reason. A list in which no row is usable raises ``ValueError``; an empty list does not.
+        """
+        pd = _pandas()
+        raw = _points_to_columns(records) if hasattr(records, "geometry") else pd.DataFrame(records)
+        raw = raw.rename(columns=columns or {}).reset_index(drop=True)
+        if raw.columns.duplicated().any():
+            repeated = sorted({str(c) for c in raw.columns[raw.columns.duplicated()]})
+            raise ValueError(f"more than one column is called {', '.join(repeated)}")
+        for name in ("lat", "lon"):
+            if len(raw) and name not in raw.columns:
+                raise ValueError(
+                    f"no {name!r} column; found {sorted(map(str, raw.columns))}. "
+                    'Rename yours with columns={"your_column": "' + name + '"}'
+                )
+
+        out = pd.DataFrame(index=raw.index)
+        for name in _TEXT:
+            values = raw[name] if name in raw.columns else pd.Series(None, raw.index, dtype=object)
+            text = values.astype("string").str.strip()
+            out[name] = text.mask(text == "")
+        if "id" not in raw.columns:
+            out["id"] = pd.Series([f"row {i + 1}" for i in raw.index], raw.index, dtype="string")
+        for name, value in (("service", service), ("source", source), ("originator", originator)):
+            if value is not None:
+                out[name] = out[name].fillna(_need_text(value, name))
+        out["originator"] = out["originator"].fillna(out["source"])
+        for name in ("lat", "lon"):
+            values = raw[name] if name in raw.columns else pd.Series(np.nan, raw.index)
+            out[name] = pd.to_numeric(values, errors="coerce").astype(float)
+
+        given = raw["date"] if "date" in raw.columns else pd.Series(None, raw.index, dtype=object)
+        has_date = given.notna() & (given.astype("string").str.strip() != "").fillna(False)
+        out["date"] = _dates(pd, given.where(has_date))
+        if date is not None:
+            out["date"] = out["date"].mask(~has_date, _one_date(pd, date, "date"))
+            has_date = has_date | True
+
+        # The first problem found is the one reported.
+        checks = (
+            ("no source", out["source"].isna()),
+            ("no id", out["id"].isna()),
+            ("no service", out["service"].isna()),
+            ("no date", ~has_date),
+            ("date not readable", out["date"].isna()),
+            ("date in the future", out["date"] > _latest_allowed(pd)),
+            ("no location", out["lat"].isna() | out["lon"].isna()),
+            ("location out of range", (out["lat"].abs() > 90) | (out["lon"].abs() > 180)),
+            ("location is 0, 0", (out["lat"] == 0) & (out["lon"] == 0)),
+        )
+        reason = pd.Series(pd.NA, raw.index, dtype="string")
+        for text, bad in checks:
+            reason = reason.mask(reason.isna() & bad.fillna(False).astype(bool), text)
+        usable = reason.isna()
+        repeats = out["id"].where(usable).duplicated() & usable
+        reason = reason.mask(repeats, "id already used by an earlier row")
+        usable &= ~repeats
+        if len(raw) and not usable.any():
+            counts = reason.value_counts()
+            raise ValueError(
+                "no usable facilities: "
+                + "; ".join(f"{n} with {text}" for text, n in counts.items())
+            )
+        return cls(
+            table=out.loc[usable, list(COLUMNS)].reset_index(drop=True),
+            rejected=raw.loc[~usable].assign(reason=reason[~usable]).reset_index(drop=True),
+            corrections=pd.DataFrame(columns=list(_CORRECTION_COLUMNS)),
+            provenance=tuple(provenance),
+        )
+
+    @classmethod
+    def from_csv(cls, path, **kwargs) -> Facilities:
+        """Read a CSV file. Takes the same arguments as :meth:`from_records`."""
+        # Text stays text, so ids and zip codes keep their leading zeros.
+        return cls.from_records(_pandas().read_csv(path, dtype="string"), **kwargs)
+
+    # --- choosing -----------------------------------------------------------
+
+    def only(self, *services: str) -> Facilities:
+        """Just these service types."""
+        unknown = sorted(set(services) - set(self.services))
+        if unknown:
+            raise ValueError(f"no {', '.join(unknown)} here; available: {', '.join(self.services)}")
+        return self._keep(self.table["service"].isin(services))
+
+    def since(self, date) -> Facilities:
+        """Set aside records last updated before ``date``; they move to :attr:`rejected`."""
+        pd = _pandas()
+        cutoff = _one_date(pd, date, "date")
+        old = self.table["date"] < cutoff
+        aside = self.table[old].assign(reason=f"last updated before {cutoff.date()}")
+        return replace(self._keep(~old), rejected=_stack(pd, self.rejected, aside))
+
+    def without(self, *ids: str) -> Facilities:
+        """Leave facilities out, to ask what happens if they close.
+
+        This is for scenarios. If a facility really has closed, use :meth:`close`, which records
+        the source.
+        """
+        rows = [self._row(i) for i in ids]
+        return self._keep(~self.table.index.isin(rows))
+
+    # --- correcting ---------------------------------------------------------
+
+    def correct(self, id: str, lat: float, lon: float, *, source: str, date,
+                note: str = "") -> Facilities:
+        """Move a facility. ``source`` and ``date`` say how you know."""
+        lat, lon = _need_location(lat, lon)
+        row = self._row(id)
+        source, date = self._evidence(source, date)
+        table = self.table.copy()
+        table.loc[row, ["lat", "lon"]] = lat, lon
+        table.loc[row, ["source", "originator"]] = source
+        table.loc[row, "date"] = date
+        return self._corrected(table, "moved", self.table.loc[row], lat, lon, source, date, note)
+
+    def close(self, id: str, *, source: str, date, note: str = "") -> Facilities:
+        """Remove a facility that no longer operates. ``source`` and ``date`` say how you know."""
+        row = self._row(id)
+        source, date = self._evidence(source, date)
+        table = self.table.drop(index=row).reset_index(drop=True)
+        return self._corrected(
+            table, "closed", self.table.loc[row], np.nan, np.nan, source, date, note
+        )
+
+    def add(self, service: str, name: str, lat: float, lon: float, *, source: str, date,
+            id: str | None = None, note: str = "") -> Facilities:
+        """Add a facility the list is missing. ``source`` and ``date`` say how you know."""
+        pd = _pandas()
+        lat, lon = _need_location(lat, lon)
+        source, date = self._evidence(source, date)
+        service, name = _need_text(service, "service"), _need_text(name, "name")
+        taken = set(self.table["id"])
+        if id is None:
+            count = 1
+            while f"added {count}" in taken:
+                count += 1
+            id = f"added {count}"
+        id = _need_text(id, "id")
+        if id in taken:
+            raise ValueError(f"id {id!r} is already in the list")
+        row = pd.DataFrame([{
+            "id": id, "service": service, "name": name, "lat": lat, "lon": lon,
+            "source": source, "originator": source, "date": date,
+        }])
+        table = _stack(pd, self.table, row)
+        original = pd.Series({**dict.fromkeys(COLUMNS), "id": id, "service": service, "name": name})
+        return self._corrected(table, "added", original, lat, lon, source, date, note)
+
+    # --- describing ---------------------------------------------------------
+
+    @property
+    def services(self) -> tuple[str, ...]:
+        """The service types present, in alphabetical order."""
+        return tuple(sorted(self.table["service"].unique()))
+
+    def possible_duplicates(self, within_m: float = 100.0) -> pd.DataFrame:
+        """Pairs of the same service type within ``within_m`` meters of each other.
+
+        They may be one place listed twice, or two buildings on one campus. Nothing is merged.
+        """
+        pd = _pandas()
+        t = self.table.sort_values("lat", kind="stable").reset_index(drop=True)
+        lat, lon = t["lat"].to_numpy(), t["lon"].to_numpy()
+        kind = pd.factorize(t["service"])[0]
+        band = np.degrees(within_m / _EARTH_RADIUS_M) * 1.001
+        first, second, gap = [], [], []
+        for step in range(1, len(t)):
+            near = np.flatnonzero(lat[step:] - lat[:-step] <= band)
+            if not near.size:
+                break  # sorted by latitude, so no wider step can be close either
+            near = near[kind[near] == kind[near + step]]
+            d = _distance_m(lat[near], lon[near], lat[near + step], lon[near + step])
+            hit = d <= within_m
+            first.extend(near[hit])
+            second.extend(near[hit] + step)
+            gap.extend(d[hit])
+        a, b = t.iloc[first].reset_index(drop=True), t.iloc[second].reset_index(drop=True)
+        return pd.DataFrame({
+            "service": a["service"], "id_a": a["id"], "name_a": a["name"],
+            "id_b": b["id"], "name_b": b["name"], "distance_m": np.asarray(gap, float),
+        }).sort_values("distance_m", kind="stable", ignore_index=True)
+
+    def summary(self) -> str:
+        """What is in the list, where it came from and how old it is, as plain text."""
+        lines = [f"{len(self):,} listed facilities"]
+        for (service, source), rows in self.table.groupby(["service", "source"], sort=True):
+            lines.append(
+                f"  {service}: {len(rows):,} from {source}, last updated "
+                f"{rows['date'].min().date()} to {rows['date'].max().date()} "
+                f"(median {rows['date'].median().date()})"
+            )
+        if len(self.corrections):
+            counts = self.corrections["action"].value_counts()
+            lines.append("  corrections: " + ", ".join(f"{n} {a}" for a, n in counts.items()))
+        if len(self.rejected):
+            counts = self.rejected["reason"].value_counts()
+            lines.append("  set aside: " + ", ".join(f"{n:,} {r}" for r, n in counts.items()))
+        lines.extend(f"  fetched: {p.summary()}" for p in self.provenance)
+        return "\n".join(lines)
+
+    def __len__(self) -> int:
+        return len(self.table)
+
+    def __repr__(self) -> str:
+        return f"<Facilities: {len(self):,} ({', '.join(self.services) or 'none'})>"
+
+    # --- internals ----------------------------------------------------------
+
+    def _keep(self, mask) -> Facilities:
+        return replace(self, table=self.table[mask].reset_index(drop=True))
+
+    def _row(self, id: str) -> int:
+        rows = np.flatnonzero((self.table["id"] == str(id)).to_numpy())
+        if not rows.size:
+            raise KeyError(f"no facility with id {id!r}")
+        return int(rows[0])
+
+    def _evidence(self, source, date):
+        pd = _pandas()
+        stamp = _one_date(pd, date, "date")
+        if stamp > _latest_allowed(pd):
+            raise ValueError(f"date is in the future: {stamp.date()}")
+        return _need_text(source, "source"), stamp
+
+    def _corrected(self, table, action, original, lat, lon, source, date, note) -> Facilities:
+        pd = _pandas()
+        entry = pd.DataFrame([{
+            "id": original["id"], "action": action, "service": original["service"],
+            "name": original["name"], "lat": lat, "lon": lon, "source": source, "date": date,
+            "note": note, "original_lat": original["lat"], "original_lon": original["lon"],
+            "original_source": original["source"], "original_date": original["date"],
+        }])
+        return replace(self, table=table, corrections=_stack(pd, self.corrections, entry))
+
+
+def combine(*lists: Facilities) -> Facilities:
+    """Join several lists into one. Ids must not repeat across them; nothing is merged."""
+    if not lists:
+        raise ValueError("combine needs at least one list")
+    pd = _pandas()
+    table = _stack(pd, *(f.table for f in lists))
+    repeated = table["id"][table["id"].duplicated()]
+    if len(repeated):
+        raise ValueError(f"id {repeated.iloc[0]!r} is in more than one list")
+    return Facilities(
+        table=table,
+        rejected=_stack(pd, *(f.rejected for f in lists)),
+        corrections=_stack(pd, *(f.corrections for f in lists)),
+        provenance=tuple(p for f in lists for p in f.provenance),
+    )
+
+
+def _stack(pd, *frames):
+    """Concatenate, skipping empty frames so their column types cannot leak in."""
+    full = [f for f in frames if len(f)]
+    return pd.concat(full, ignore_index=True) if full else frames[0].copy()
+
+
+def _points_to_columns(frame):
+    """A GeoDataFrame's points as plain ``lat`` / ``lon`` columns, in WGS 84."""
+    if frame.crs is None:
+        raise ValueError("the GeoDataFrame has no CRS; set one with set_crs(...)")
+    points = frame.geometry.to_crs("EPSG:4326")
+    kinds = set(points[points.notna() & ~points.is_empty].geom_type)
+    if kinds - {"Point"}:
+        raise ValueError(f"facilities must be points, found {', '.join(sorted(kinds))}")
+    table = _pandas().DataFrame(frame.drop(columns=frame.geometry.name))
+    return table.assign(lat=points.y, lon=points.x)

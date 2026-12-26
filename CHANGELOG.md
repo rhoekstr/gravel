@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - **`FailureSampler`** draws which roads fail in one run, using the same rules and random numbers as `stochastic_fragility`,
   so your own analysis can run on the same failures.
+- **`gravel.services`** starts with `Facilities`, a list of hospitals, fire stations or any other service in which every
+  location has a source and a date. Rows without them are set aside with a reason, and corrections keep the original.
 
 ## [4.1.0] — 2026-12-25
 
