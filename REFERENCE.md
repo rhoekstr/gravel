@@ -3894,8 +3894,7 @@ Carlo run, so what a "run" means is your choice:
   one "year." **Grounded** in the zone definitions.
 
 **Caveats:** bridges over a zone count as flooded unless you pass `elevated` (§17.6); interior rings/holes
-are ignored (slightly over-inclusive); cost is O(#rings × #edges) — dissolve the layer by
-zone for national-scale runs.
+are ignored (slightly over-inclusive).
 
 ```python
 import geopandas as gpd, gravel
@@ -4530,8 +4529,8 @@ people = us.population(area)
 
 | Function | Source |
 |---|---|
-| `us.facilities(bbox, services=("hospital",), *, endpoint, timeout)` | USGS National Structures Dataset. Types: `hospital`, `ambulance`, `fire_station` (fire and EMS), `police`, `school`; `us.SERVICES` gives the USGS name of each. |
-| `us.population(bbox, *, endpoint, timeout)` | 2020 Census block groups, each placed at its center of population. 50 states, DC and Puerto Rico. |
+| `us.facilities(bbox, services=("hospital",), *, endpoint, timeout=60)` | USGS National Structures Dataset. Types: `hospital`, `ambulance`, `fire_station` (fire and EMS), `police`, `school`; `us.SERVICES` gives the USGS name of each. |
+| `us.population(bbox, *, endpoint, timeout=60)` | 2020 Census block groups, each placed at its center of population. 50 states, DC and Puerto Rico. |
 
 - **Ask for an area larger than the one you are studying.** The nearest hospital is often in the next county.
 - `date` is when USGS last edited a record. It does not show that the place is still open, or still there. Use `correct`,

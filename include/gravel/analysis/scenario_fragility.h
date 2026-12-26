@@ -138,7 +138,7 @@ std::vector<std::pair<NodeID, NodeID>> edges_in_polygon(
 
 /// Per-edge failure probability (CSR edge order) from `(polygon, probability)` hazard zones. An
 /// edge takes a zone's probability when `rule` places it inside; where zones overlap the maximum
-/// wins; edges in no zone get `baseline`. Zones are bbox-pre-filtered and per-zone work is shared
+/// wins. `baseline` is the least any edge gets, in a zone or not. Zones are bbox-pre-filtered and per-zone work is shared
 /// across edges, so this is far faster than one `edges_in_polygon` call per zone. Feed the result
 /// to `stochastic_fragility` as `edge_probabilities`.
 ///

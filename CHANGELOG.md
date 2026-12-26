@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **An access guide and five examples**, from ten roads you can check by hand to an animated flood across eight counties.
 
 ### Changed
-- **Matching roads to hazard zones is much faster when there are many zones**, with the same results.
+- **Matching roads to many hazard zones is much faster on large maps**, with the same results.
 
 ### Fixed
 - **Points are always attached to the nearest road.** On maps with many long straight roads, `Snapper` could pick a farther one.
