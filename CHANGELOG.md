@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   roads close or slow down, for trips to a hospital or from a fire station, with time limits, repeated random runs and closed
   facilities. Closures are drawn once per road from junction to junction, so results do not depend on how finely the map is
   drawn.
+- **An access guide and five examples**, from ten roads you can check by hand to an animated flood across eight counties.
 
 ### Changed
 - **Matching roads to hazard zones is much faster on large maps**, with the same results.

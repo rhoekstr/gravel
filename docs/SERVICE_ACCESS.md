@@ -38,7 +38,7 @@ result.summary()      # headline numbers for each service, then sources and thei
 result.to_frame()     # one row per block group and service
 ```
 
-Names are proposals until the milestone that builds them.
+How to use it: [the access guide](ACCESS_GUIDE.md). Every option: `REFERENCE.md` §39.
 
 **Why a major version.** It is the first release that answers a question about people and services instead of the network
 alone. Nothing planned here breaks existing code, so strict versioning would allow 4.2. If a breaking change is wanted, 5.0
@@ -171,8 +171,8 @@ Each milestone is its own pull request, merged when its checks pass.
 | 3 | **`FailureSampler` in the core** (done) | `stochastic_fragility` uses it and gives bit-identical results |
 | 4 | **Access analysis** (done), roads open and closed, both directions, several types at once | Matches brute force on small graphs with one-way streets, unreachable places and facilities on closed roads |
 | 5 | **Travel time that gets worse** (done): time limits, slowdowns, repeated runs with failure probabilities | Same seed, same answer at any thread count; a slowdown of 1 changes nothing; off-map warning works at a county edge |
-| 6 | **Simulation examples** (below) | Each runs from a clean install and its text matches its output |
-| 7 | **Documentation tightening** | Checklist below complete |
+| 6 | **Simulation examples** (done; below) | Each runs from a clean install and its text matches its output |
+| 7 | **Documentation tightening** (guide and tested samples done; highlights and README come with the release) | Checklist below complete |
 | 8 | **Release review** (below) | Every confirmed finding is fixed, or accepted by Robert |
 
 Milestones 1 and 3 can be built side by side. Milestone 2 is a checkpoint: if the hand check finds many wrong locations, stop
@@ -192,16 +192,17 @@ settled, so the true rate in this sample is between 8% and 18%. One of 8 hospita
 
 ### Simulation examples
 
-Each opens with a question in plain words, uses real western NC data, and ends with what the answer does not tell you.
+Each opens with a question in plain words and says what the answer does not tell you. Number 11 needs no downloads and is also a
+test. The rest use the eight westernmost NC counties, about 237,000 people.
 
-1. **Who loses the hospital in a flood?** Western NC, bridges open and closed, sources printed beside the map.
-2. **How late is the fire engine?** Trips from stations, and people pushed past a response-time limit as roads slow, then close.
-3. **What if one hospital closes?** No hazard at all, just a facility removed. Shows which places depend on a single one.
-4. **Watching access shrink.** An animated map as more roads fail, with the running count of people cut off.
-5. **Your own list.** A small CSV of any service, including what a rejected row looks like.
+- **`11_access_by_hand.py`**: ten roads, small enough to check on paper, with your own CSV of clinics and a row that is set aside.
+- **`12_hospital_access_flood.py`**: who loses the hospital in a flood, with bridges open and closed.
+- **`13_fire_response_slowdown.py`**: how late the fire engine is as roads slow down, then close.
+- **`14_one_hospital_closes.py`**: no hazard, just each hospital removed in turn.
+- **`15_shrinking_access.py`**: an animated map as the flood gets worse.
 
-Alongside them, a tiny hand-drawn network of about ten roads explains the measures, small enough to check on paper. It is also
-a test.
+Every hospital people in the study area would use was looked up. Two USGS records are corrected in `western_nc.py`, with sources:
+Angel Medical Center, which moved in 2022, and Asheville Specialty Hospital, which closed in 2024.
 
 ### Documentation tightening
 
