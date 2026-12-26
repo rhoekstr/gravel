@@ -4485,7 +4485,7 @@ print(places.summary())
 | `source` | yes | Where the location came from. |
 | `date` | yes | When the source last updated the record. Not proof that the place is still open. |
 | `id` | no | Must be unique. Without this column, rows are numbered `row 1`, `row 2`, … |
-| `name`, `originator` | no | `originator` is who recorded the location; the source, if not given. |
+| `name`, `address`, `originator` | no | `originator` is who recorded the location; the source, if not given. |
 
 `service`, `source`, `date` and `originator` can also be given once as arguments, which fill only the rows that have none.
 
@@ -4496,9 +4496,9 @@ print(places.summary())
 | `table` | The usable facilities, one row each. |
 | `rejected` | Rows set aside, as they arrived, with a `reason`: no source, no date, date in the future, location out of range and so on. |
 | `corrections` | Every correction, with the original location, source and date. |
-| `correct(id, lat, lon, *, source, date, note)` | Move a facility. |
+| `correct(id, lat, lon, *, source, date, address, note)` | Move a facility. The old address is dropped. |
 | `close(id, *, source, date, note)` | Remove one that no longer operates. |
-| `add(service, name, lat, lon, *, source, date, id, note)` | Add one that is missing. |
+| `add(service, name, lat, lon, *, source, date, id, address, note)` | Add one that is missing. |
 | `without(*ids)` | Leave facilities out as a what-if. Not recorded as a correction. |
 | `only(*services)` | Keep these types. |
 | `since(date)` | Set aside records last updated before `date`. |
@@ -4508,3 +4508,46 @@ print(places.summary())
 
 `services.combine(a, b, ...)` joins lists and raises if an id repeats. No method changes a list in place. A list in which no
 row is usable raises an error rather than returning nothing.
+
+### 39.2 Population
+
+`Population` holds where people live: a `table` of `id`, `lat`, `lon` and `population`, with one `source` and `date` for the
+whole list. Build it with `from_records(records, *, source, date, columns)` or `from_csv(path, ...)`. `rejected`, `total`,
+`provenance` and `summary()` work as above.
+
+### 39.3 US sources (`gravel.services.us`)
+
+```python
+from gravel.services import us
+
+area = (-84.4, 35.0, -82.7, 35.8)              # west, south, east, north
+places = us.facilities(area, services=["hospital", "fire_station"])
+people = us.population(area)
+```
+
+| Function | Source |
+|---|---|
+| `us.facilities(bbox, services=("hospital",), *, endpoint, timeout)` | USGS National Structures Dataset. Types: `hospital`, `ambulance`, `fire_station` (fire and EMS), `police`, `school`; `us.SERVICES` gives the USGS name of each. |
+| `us.population(bbox, *, endpoint, timeout)` | 2020 Census block groups, each placed at its center of population. 50 states, DC and Puerto Rico. |
+
+- **Ask for an area larger than the one you are studying.** The nearest hospital is often in the next county.
+- `date` is when USGS last edited a record. It does not show that the place is still open, or still there. Use `correct`,
+  `close` and `add` where you know better.
+- Hospitals are *listed* hospitals. USGS does not say which have an emergency department.
+- **Some locations are out of date, mostly in older records.** We looked up the current address of 108 USGS records in western
+  North Carolina and nearby (December 2026):
+
+  | Type | Checked | Wrong | Could not settle |
+  |---|---|---|---|
+  | Hospitals (all 8 in the westernmost NC counties) | 8 | 1 | 0 |
+  | Ambulance services | 25 | 2 | 6 |
+  | Fire stations | 25 | 1 | 2 |
+  | Police stations | 25 | 4 | 1 |
+  | Schools | 25 | 1 | 1 |
+
+  "Wrong" means closed, or operating more than 300 m from where USGS has it. All 9 were among the 66 records last edited in 2021
+  or earlier; none were among the 42 edited since. The wrong hospital, Angel Medical Center in Franklin, moved about 2 km in 2022.
+  This is one rural region, so do not read it as a national rate. Every record and its source:
+  [`usgs_facility_check.csv`](https://github.com/rhoekstr/gravel/blob/main/data/sample-results/usgs_facility_check.csv).
+- A type with none in the area gives a warning. If USGS cannot be reached, or sends fewer records than it says it has, you get
+  an error rather than a short list.

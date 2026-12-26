@@ -593,6 +593,11 @@ Three flags say what a build includes. `gravel.HAS_OSM` and `gravel.HAS_OPENMP` 
     :imported-members:
 ```
 
+```{eval-rst}
+.. automodule:: gravel.services.us
+    :members:
+```
+
 ## Traffic assignment (experimental)
 
 ```{eval-rst}

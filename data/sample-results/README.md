@@ -155,3 +155,11 @@ adjacency-driven pipeline which merges the relevant state OSM PBFs with
 - 19 GA/SC pairs (Savannah River)
 - 17 FL/GA pairs
 - 10 FL/AL pairs (Perdido River, Gulf Coast)
+
+## `usgs_facility_check.csv`
+
+108 USGS facility records in western North Carolina and nearby, each compared with its current published address in December
+2026: all 8 hospitals in the westernmost NC counties, and a random 25 each of ambulance services, fire stations, police
+stations and schools. `result` is `right`, `wrong` (closed, or operating more than 300 m away) or `unsettled`. `off_by_m` is blank
+where the new address could not be placed on a map. Addresses were looked up without seeing the USGS ones. Results by type are
+in `REFERENCE.md` §39.3.
