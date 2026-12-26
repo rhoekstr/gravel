@@ -22,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 - **Matching roads to hazard zones is much faster on large maps**, with the same results.
 
+### Fixed
+- `pip install "gravel-fragility[viz]"` works on Python 3.10 again.
+
 ## [4.1.0] — 2026-12-25
 
 Nothing changes unless you use the new options.
