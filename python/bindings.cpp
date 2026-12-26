@@ -66,6 +66,7 @@
 #include "gravel/geo/geography_skeleton.h"
 #include "gravel/core/edge_metadata.h"
 #include "gravel/geo/capacity.h"
+#include "gravel/analysis/failure_sampler.h"
 #include "gravel/analysis/stochastic_fragility.h"
 #include "gravel/analysis/cascade_fragility.h"
 #include "gravel/io/geojson_output.h"
@@ -1269,6 +1270,45 @@ PYBIND11_MODULE(_gravel, m) {
           "measures distance inflation + disconnection across probe O-D pairs. "
           "Feed floodplain / hazard-derived probabilities in as the array.",
           py::call_guard<py::gil_scoped_release>());
+
+    py::class_<FailureSampler>(m, "FailureSampler",
+        "Draws which roads fail, given a failure probability per edge.\n\n"
+        "Build it once per graph and probability array, then call draw(seed) once per run. Run r "
+        "of stochastic_fragility (from 0) is draw(config.seed + r + 1).")
+        .def(py::init([](const ArrayGraph& graph,
+                         py::array_t<double, py::array::c_style | py::array::forcecast> probs,
+                         bool pair_directions) {
+                 if (probs.ndim() != 1)
+                     throw py::value_error("edge_probabilities must be a 1-D array");
+                 std::vector<double> p(probs.data(), probs.data() + probs.size());
+                 py::gil_scoped_release release;
+                 return FailureSampler(graph, std::move(p), pair_directions);
+             }),
+             py::arg("graph"), py::arg("edge_probabilities"), py::arg("pair_directions") = true)
+        .def("draw", [](const FailureSampler& s, uint64_t seed) {
+                 std::vector<EdgeID> failed;
+                 {
+                     py::gil_scoped_release release;
+                     s.draw(seed, failed);
+                 }
+                 py::array_t<bool> out(static_cast<py::ssize_t>(s.edge_count()));
+                 std::fill_n(out.mutable_data(), s.edge_count(), false);
+                 for (EdgeID e : failed) out.mutable_data()[e] = true;
+                 return out;
+             }, py::arg("seed"),
+             "One bool per edge (CSR order): True where the edge fails. The same seed always gives "
+             "the same edges.")
+        .def_property_readonly("twins", [](const FailureSampler& s) {
+                 const auto& twins = s.twins();
+                 py::array_t<int64_t> out(static_cast<py::ssize_t>(twins.size()));
+                 std::transform(twins.begin(), twins.end(), out.mutable_data(), [](EdgeID t) {
+                     return t == FailureSampler::NO_TWIN ? int64_t{-1} : static_cast<int64_t>(t);
+                 });
+                 return out;
+             },
+             "Per edge, the index of the reverse edge of the same road, or -1 for a one-way road. "
+             "Empty when pair_directions is off.")
+        .def_property_readonly("edge_count", &FailureSampler::edge_count);
 
     // --- Cascading failure (Motter-Lai, experimental topological stress test) ---
     py::class_<CascadeFragilityConfig>(m, "CascadeFragilityConfig")

@@ -90,6 +90,7 @@ from ._gravel import (  # noqa: E402
     # --- Elevation ---
     ElevationData,
     EnsembleConfig,
+    FailureSampler,
     Feature,
     FilterConfig,
     FilteredFragilityResult,
@@ -335,7 +336,7 @@ __all__ = [
     "ScenarioConfig", "ScenarioResult", "scenario_fragility", "edges_in_polygon",
     "HazardRule", "hazard_edge_probabilities",
     # Stochastic fragility
-    "StochasticFragilityConfig", "StochasticFragilityResult", "StochasticTarget",
+    "FailureSampler", "StochasticFragilityConfig", "StochasticFragilityResult", "StochasticTarget",
     "stochastic_fragility",
     # Cascading failure (Motter-Lai, experimental)
     "CascadeFragilityConfig", "CascadeFragilityResult",

@@ -3818,6 +3818,24 @@ Uses `BlockedCHQuery` (no CH rebuild); parallel over runs; seeded + ordered redu
 (thread-count invariant). The per-edge probability array is the hazard hook: derive it however you
 like (§33.5 turns a FEMA floodplain into one).
 
+**Drawing the failures yourself** — `FailureSampler(graph, edge_probabilities, pair_directions=True)`
+(`gravel/analysis/failure_sampler.h`). Use it to run your own analysis on the same failures. Build it once, then draw
+once per run:
+
+```python
+sampler = gravel.FailureSampler(g, probs)
+closed = sampler.draw(seed=1)      # one bool per edge, CSR order
+```
+
+| Member | Meaning |
+|---|---|
+| `draw(seed)` | The edges that fail. The same seed always gives the same edges. Run `r` of `stochastic_fragility`, from 0, is `draw(config.seed + r + 1)`. In C++ it returns edge indices instead of flags. |
+| `twins` | Per edge, the reverse edge of the same road, or `-1` for a one-way road (`NO_TWIN` in C++). Empty when `pair_directions` is off. |
+| `edge_count` | Edges in the graph. |
+
+Probabilities are clamped to 0–1, and NaN never fails. With `pair_directions` off it reports only the edge that was drawn,
+where `stochastic_fragility` also closes every parallel edge in the same direction.
+
 ### 33.4 Cascading failure — Motter–Lai (`gravel/analysis/cascade_fragility.h`, experimental)
 
 `cascade_fragility(graph, config) → CascadeFragilityResult` and

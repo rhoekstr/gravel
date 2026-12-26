@@ -52,6 +52,7 @@ add_executable(gravel_tests
     test_deferred_features.cpp
     test_inter_region.cpp
     test_capacity.cpp
+    test_failure_sampler.cpp
     test_stochastic_fragility.cpp
     test_cascade_fragility.cpp
     test_edge_geometry.cpp
