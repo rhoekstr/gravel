@@ -175,6 +175,13 @@ def test_since_sets_old_records_aside():
     assert f.rejected["reason"].tolist() == ["last updated before 2021-06-01"] * 2
 
 
+def test_summary_counts_old_records():
+    now = pd.Timestamp.now()
+    rows = [{**GOOD, "id": str(i), "date": now - pd.DateOffset(years=i)} for i in (1, 4, 6, 9)]
+    assert "2 over five years old" in Facilities.from_records(rows).summary()
+    assert "five years" not in Facilities.from_records(rows[:2]).summary()
+
+
 def test_only_and_without():
     f = services.combine(_list(), Facilities.from_records([{**GOOD, "service": "police"}]))
     assert f.only("police").table["id"].tolist() == ["a"]

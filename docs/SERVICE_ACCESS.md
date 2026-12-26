@@ -162,7 +162,7 @@ Each milestone is its own pull request, merged when its checks pass.
 | # | Milestone | Done when |
 |---|---|---|
 | 1 | **Facility table and source rules** (done): service types, sources, ages, corrections, duplicates, your own CSV | Rows without a source are rejected and counted; a correction keeps the original |
-| 2 | **USGS facilities and Census population** | Every listed hospital in the 8 westernmost NC counties, and a random sample of 25 of each other type, is checked by hand; error rates go in the docs, good or bad |
+| 2 | **USGS facilities and Census population** (done; results below) | Every listed hospital in the 8 westernmost NC counties, and a random sample of 25 of each other type, is checked by hand; error rates go in the docs, good or bad |
 | 3 | **`FailureSampler` in the core** (done) | `stochastic_fragility` uses it and gives bit-identical results |
 | 4 | **Access analysis**, roads open and closed, both directions, several types at once | Matches brute force on small graphs with one-way streets, unreachable places and facilities on closed roads |
 | 5 | **Travel time that gets worse**: time limits, slowdowns, repeated runs with failure probabilities | Same seed, same answer at any thread count; a slowdown of 1 changes nothing; off-map warning works at a county edge |
@@ -172,6 +172,18 @@ Each milestone is its own pull request, merged when its checks pass.
 
 Milestones 1 and 3 can be built side by side. Milestone 2 is a checkpoint: if the hand check finds many wrong locations, stop
 and reconsider the source before building on it.
+
+### Hand check of USGS locations (December 2026)
+
+Current addresses were looked up without seeing the USGS ones, then compared. **9 of 108 records were wrong** and 10 could not be
+settled, so the true rate in this sample is between 8% and 18%. One of 8 hospitals was wrong. The table by type is in
+`REFERENCE.md` §39.3, and every record is in `data/sample-results/usgs_facility_check.csv`.
+
+- **Age predicts it.** All 9 errors were in the 66 records last edited in 2021 or earlier, and none in the 42 edited since. In this
+  area 65% of records are that old. This pattern was noticed afterwards, not predicted, and the sample is small.
+- **What it means for 5.0.** Usable, with checking: `summary()` counts records over five years old, and the examples check every
+  hospital they use and correct Angel Medical Center in the open.
+- **A lead for later.** The national fire service's NERIS registry had a newer address for the one wrong fire station.
 
 ### Simulation examples
 

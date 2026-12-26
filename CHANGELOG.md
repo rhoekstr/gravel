@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   so your own analysis can run on the same failures.
 - **`gravel.services`** starts with `Facilities`, a list of hospitals, fire stations or any other service in which every
   location has a source and a date. Rows without them are set aside with a reason, and corrections keep the original.
+- **US facilities and population.** `gravel.services.us` loads hospitals, ambulance services, fire stations, police and schools
+  from USGS, and 2020 population from the Census.
 
 ## [4.1.0] — 2026-12-25
 

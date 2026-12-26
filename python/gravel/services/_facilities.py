@@ -14,8 +14,8 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
     from ..datasets._provenance import Provenance
 
-COLUMNS = ("id", "service", "name", "lat", "lon", "source", "originator", "date")
-_TEXT = ("id", "service", "name", "source", "originator")
+COLUMNS = ("id", "service", "name", "lat", "lon", "source", "originator", "date", "address")
+_TEXT = ("id", "service", "name", "source", "originator", "address")
 _CORRECTION_COLUMNS = (
     "id", "action", "service", "name", "lat", "lon", "source", "date", "note",
     "original_lat", "original_lon", "original_source", "original_date",
@@ -85,6 +85,63 @@ def _need_location(lat, lon) -> tuple[float, float]:
     return lat, lon
 
 
+def _location_checks(table):
+    """Reasons a ``lat`` / ``lon`` pair cannot be used, with the rows each applies to."""
+    lat, lon = table["lat"], table["lon"]
+    return (
+        ("no location", lat.isna() | lon.isna()),
+        ("location out of range", (lat.abs() > 90) | (lon.abs() > 180)),
+        ("location is 0, 0", (lat == 0) & (lon == 0)),
+    )
+
+
+def _first_reason(pd, checks, index):
+    """The first reason that applies to each row; missing where the row is fine."""
+    reason = pd.Series(pd.NA, index, dtype="string")
+    for text, bad in checks:
+        reason = reason.mask(reason.isna() & bad.fillna(False).astype(bool), text)
+    return reason
+
+
+def _nothing_usable(what: str, reason) -> ValueError:
+    counts = reason.value_counts()
+    detail = "; ".join(f"{n:,} with {text}" for text, n in counts.items())
+    return ValueError(f"no usable {what}: {detail}")
+
+
+def _tidy(pd, records, columns, required):
+    """Rename to our column names, and say plainly which required one is missing."""
+    raw = _points_to_columns(records) if hasattr(records, "geometry") else pd.DataFrame(records)
+    raw = raw.rename(columns=columns or {}).reset_index(drop=True)
+    if raw.columns.duplicated().any():
+        repeated = sorted({str(c) for c in raw.columns[raw.columns.duplicated()]})
+        raise ValueError(f"more than one column is called {', '.join(repeated)}")
+    for name in required:
+        if len(raw) and name not in raw.columns:
+            raise ValueError(
+                f"no {name!r} column; found {sorted(map(str, raw.columns))}. "
+                'Rename yours with columns={"your_column": "' + name + '"}'
+            )
+    return raw
+
+
+def _text_column(pd, raw, name):
+    values = raw[name] if name in raw.columns else pd.Series(None, raw.index, dtype=object)
+    text = values.astype("string").str.strip()
+    return text.mask(text == "")
+
+
+def _number_column(pd, raw, name):
+    values = raw[name] if name in raw.columns else pd.Series(np.nan, raw.index)
+    return pd.to_numeric(values, errors="coerce").astype(float)
+
+
+def _row_ids(pd, raw):
+    if "id" in raw.columns:
+        return _text_column(pd, raw, "id")
+    return pd.Series([f"row {i + 1}" for i in raw.index], raw.index, dtype="string")
+
+
 def _distance_m(lat1, lon1, lat2, lon2):
     """Great-circle distance in meters (haversine)."""
     lat1, lon1, lat2, lon2 = (np.radians(np.asarray(v, float)) for v in (lat1, lon1, lat2, lon2))
@@ -102,7 +159,8 @@ class Facilities:
     new one.
     """
 
-    #: One row per usable facility: id, service, name, lat, lon, source, originator, date.
+    #: One row per usable facility: id, service, name, lat, lon, source, originator, date,
+    #: address.
     table: pd.DataFrame
     #: Rows that were set aside, as they arrived, with a ``reason``.
     rejected: pd.DataFrame
@@ -132,39 +190,24 @@ class Facilities:
         ``columns`` renames your columns to these, as ``{"yours": "ours"}``. A GeoDataFrame's
         points supply ``lat`` and ``lon``.
 
-        ``name``, ``originator`` (who recorded the location; the source, if not given) and ``id``
-        are optional. Without an ``id`` column, rows are numbered ``row 1``, ``row 2`` and so on.
+        ``name``, ``address``, ``originator`` (who recorded the location; the source, if not given)
+        and ``id`` are optional. Without an ``id`` column, rows are numbered ``row 1``, ``row 2`` and so on.
 
         A row that lacks a required value, or has an unusable one, goes to :attr:`rejected` with
         the reason. A list in which no row is usable raises ``ValueError``; an empty list does not.
         """
         pd = _pandas()
-        raw = _points_to_columns(records) if hasattr(records, "geometry") else pd.DataFrame(records)
-        raw = raw.rename(columns=columns or {}).reset_index(drop=True)
-        if raw.columns.duplicated().any():
-            repeated = sorted({str(c) for c in raw.columns[raw.columns.duplicated()]})
-            raise ValueError(f"more than one column is called {', '.join(repeated)}")
-        for name in ("lat", "lon"):
-            if len(raw) and name not in raw.columns:
-                raise ValueError(
-                    f"no {name!r} column; found {sorted(map(str, raw.columns))}. "
-                    'Rename yours with columns={"your_column": "' + name + '"}'
-                )
-
+        raw = _tidy(pd, records, columns, ("lat", "lon"))
         out = pd.DataFrame(index=raw.index)
         for name in _TEXT:
-            values = raw[name] if name in raw.columns else pd.Series(None, raw.index, dtype=object)
-            text = values.astype("string").str.strip()
-            out[name] = text.mask(text == "")
-        if "id" not in raw.columns:
-            out["id"] = pd.Series([f"row {i + 1}" for i in raw.index], raw.index, dtype="string")
+            out[name] = _text_column(pd, raw, name)
+        out["id"] = _row_ids(pd, raw)
         for name, value in (("service", service), ("source", source), ("originator", originator)):
             if value is not None:
                 out[name] = out[name].fillna(_need_text(value, name))
         out["originator"] = out["originator"].fillna(out["source"])
         for name in ("lat", "lon"):
-            values = raw[name] if name in raw.columns else pd.Series(np.nan, raw.index)
-            out[name] = pd.to_numeric(values, errors="coerce").astype(float)
+            out[name] = _number_column(pd, raw, name)
 
         given = raw["date"] if "date" in raw.columns else pd.Series(None, raw.index, dtype=object)
         has_date = given.notna() & (given.astype("string").str.strip() != "").fillna(False)
@@ -181,23 +224,15 @@ class Facilities:
             ("no date", ~has_date),
             ("date not readable", out["date"].isna()),
             ("date in the future", out["date"] > _latest_allowed(pd)),
-            ("no location", out["lat"].isna() | out["lon"].isna()),
-            ("location out of range", (out["lat"].abs() > 90) | (out["lon"].abs() > 180)),
-            ("location is 0, 0", (out["lat"] == 0) & (out["lon"] == 0)),
+            *_location_checks(out),
         )
-        reason = pd.Series(pd.NA, raw.index, dtype="string")
-        for text, bad in checks:
-            reason = reason.mask(reason.isna() & bad.fillna(False).astype(bool), text)
+        reason = _first_reason(pd, checks, raw.index)
         usable = reason.isna()
         repeats = out["id"].where(usable).duplicated() & usable
         reason = reason.mask(repeats, "id already used by an earlier row")
         usable &= ~repeats
         if len(raw) and not usable.any():
-            counts = reason.value_counts()
-            raise ValueError(
-                "no usable facilities: "
-                + "; ".join(f"{n} with {text}" for text, n in counts.items())
-            )
+            raise _nothing_usable("facilities", reason)
         return cls(
             table=out.loc[usable, list(COLUMNS)].reset_index(drop=True),
             rejected=raw.loc[~usable].assign(reason=reason[~usable]).reset_index(drop=True),
@@ -240,8 +275,11 @@ class Facilities:
     # --- correcting ---------------------------------------------------------
 
     def correct(self, id: str, lat: float, lon: float, *, source: str, date,
-                note: str = "") -> Facilities:
-        """Move a facility. ``source`` and ``date`` say how you know."""
+                address: str | None = None, note: str = "") -> Facilities:
+        """Move a facility. ``source`` and ``date`` say how you know.
+
+        The old address is dropped, since it belongs to the old location.
+        """
         lat, lon = _need_location(lat, lon)
         row = self._row(id)
         source, date = self._evidence(source, date)
@@ -249,6 +287,7 @@ class Facilities:
         table.loc[row, ["lat", "lon"]] = lat, lon
         table.loc[row, ["source", "originator"]] = source
         table.loc[row, "date"] = date
+        table.loc[row, "address"] = address or None
         return self._corrected(table, "moved", self.table.loc[row], lat, lon, source, date, note)
 
     def close(self, id: str, *, source: str, date, note: str = "") -> Facilities:
@@ -261,7 +300,7 @@ class Facilities:
         )
 
     def add(self, service: str, name: str, lat: float, lon: float, *, source: str, date,
-            id: str | None = None, note: str = "") -> Facilities:
+            id: str | None = None, address: str | None = None, note: str = "") -> Facilities:
         """Add a facility the list is missing. ``source`` and ``date`` say how you know."""
         pd = _pandas()
         lat, lon = _need_location(lat, lon)
@@ -278,8 +317,8 @@ class Facilities:
             raise ValueError(f"id {id!r} is already in the list")
         row = pd.DataFrame([{
             "id": id, "service": service, "name": name, "lat": lat, "lon": lon,
-            "source": source, "originator": source, "date": date,
-        }])
+            "source": source, "originator": source, "date": date, "address": address or None,
+        }]).astype(self.table.dtypes.to_dict() if len(self.table) else {})
         table = _stack(pd, self.table, row)
         original = pd.Series({**dict.fromkeys(COLUMNS), "id": id, "service": service, "name": name})
         return self._corrected(table, "added", original, lat, lon, source, date, note)
@@ -319,7 +358,11 @@ class Facilities:
         }).sort_values("distance_m", kind="stable", ignore_index=True)
 
     def summary(self) -> str:
-        """What is in the list, where it came from and how old it is, as plain text."""
+        """What is in the list, where it came from and how old it is, as plain text.
+
+        Counts records more than five years old, which are the likeliest to be out of date.
+        """
+        five_years_ago = _pandas().Timestamp.now() - _pandas().DateOffset(years=5)
         lines = [f"{len(self):,} listed facilities"]
         for (service, source), rows in self.table.groupby(["service", "source"], sort=True):
             lines.append(
@@ -327,6 +370,9 @@ class Facilities:
                 f"{rows['date'].min().date()} to {rows['date'].max().date()} "
                 f"(median {rows['date'].median().date()})"
             )
+            old = int((rows["date"] < five_years_ago).sum())
+            if old:
+                lines[-1] += f"; {old:,} over five years old"
         if len(self.corrections):
             counts = self.corrections["action"].value_counts()
             lines.append("  corrections: " + ", ".join(f"{n} {a}" for a, n in counts.items()))

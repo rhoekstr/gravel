@@ -13,11 +13,14 @@ corrections keep the original beside them, and ``summary()`` shows how old the r
     )
     print(places.summary())
 
+US hospitals, fire stations and population come from :mod:`gravel.services.us`.
+
 Needs pandas: ``pip install gravel-fragility[datasets]``.
 """
 
 from __future__ import annotations
 
 from ._facilities import Facilities, combine
+from ._population import Population
 
-__all__ = ["Facilities", "combine"]
+__all__ = ["Facilities", "Population", "combine"]
