@@ -116,8 +116,8 @@ def facilities(
     still open or still there. Hospitals are *listed* hospitals: USGS does not say which have an
     emergency department.
 
-    Warns if a type has none in the area. Raises if USGS cannot be reached or sends fewer records
-    than it says it has.
+    Warns if a type has none in the area. Raises if USGS cannot be reached, sends fewer records
+    than it says it has, or no longer keeps that type where Gravel looks for it.
     """
     pd = _pandas()
     box = _box(bbox)
@@ -142,6 +142,12 @@ def facilities(
         reply = json.loads(_get(f"{url}?{count_query}", timeout))
         if "count" not in reply:
             raise RuntimeError(f"USGS did not return a count of {service} records: {reply}")
+        held = json.loads(_get(f"{base}/{layer}?f=json", timeout)).get("name")
+        if held != SERVICES[service]:
+            raise RuntimeError(
+                f"USGS layer {layer} holds {held!r}, not {SERVICES[service]!r}; its service has "
+                "changed, so Gravel needs an update"
+            )
         expected = int(reply["count"])
         if not expected:
             warnings.warn(f"USGS lists no {service} in this area", stacklevel=2)
@@ -198,9 +204,12 @@ def population(bbox, *, endpoint: str | None = None, timeout: float = 60.0) -> P
         url = f"{base}/CenPop2020_Mean_BG{fips}.txt"
         text = _get(url, timeout).decode("utf-8-sig")
         frame = pd.read_csv(io.StringIO(text), dtype="string")
-        expected = {"STATEFP", "COUNTYFP", "TRACTCE", "BLKGRPCE", "POPULATION", "LATITUDE"}
+        expected = {"STATEFP", "COUNTYFP", "TRACTCE", "BLKGRPCE", "POPULATION", "LATITUDE",
+                    "LONGITUDE"}
         if not expected <= set(frame.columns):
             raise RuntimeError(f"unexpected contents at {url}: columns {list(frame.columns)}")
+        if not text.endswith("\n") or frame[sorted(expected)].isna().any(axis=None):
+            raise RuntimeError(f"incomplete file from {url}; try again")
         lat, lon = frame["LATITUDE"].astype(float), frame["LONGITUDE"].astype(float)
         inside = lat.between(south, north) & lon.between(west, east)
         if inside.any():

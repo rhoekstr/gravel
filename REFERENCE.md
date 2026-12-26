@@ -3874,7 +3874,7 @@ reuses the shipped `edges_in_polygon`. Two layers:
 
 | Function | Input | Notes |
 |----------|-------|-------|
-| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.INTERSECTS, geometry=None, elevated=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone, and `elevated` road bridges, get `baseline`. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
+| `gravel.hazard_edge_probabilities(graph, zones, *, baseline=0.0, rule=HazardRule.INTERSECTS, geometry=None, elevated=None)` | `zones`: iterable of `(gravel.Polygon, prob)` | geopandas-free core; any polygonal hazard. Edge gets a zone's prob when `rule` places it inside (§17.6, matches `edges_in_polygon`); overlaps take the **max**; edges outside every zone, and `elevated` road bridges, get `baseline`, which is also the least any edge gets. Returns `float64[edge_count]` in CSR order. **Engine-backed** (C++): 101,760 edges × 250 irregular zones on an Apple Silicon laptop take roughly 20–70 ms under either rule (12 to 1,000 vertices per zone). |
 | `nfhl.edge_probabilities(graph, gdf, *, zone_field="FLD_ZONE", zone_probabilities=EVENT_CLOSURE, baseline=0.0, default_probability=None, rule=HazardRule.INTERSECTS, geometry=None, elevated=None)` | FEMA NFHL `GeoDataFrame` | Reprojects to WGS84, maps flood-zone codes → prob, explodes MultiPolygons, delegates to the core. Needs `[datasets]`. |
 | `nfhl.fetch(bbox, *, endpoint=ENDPOINT, layer=28, timeout=60, page_size=100)` | `(min_lon, min_lat, max_lon, max_lat)` | Fetches real FEMA NFHL flood polygons (paginated ArcGIS query, stdlib HTTP) → `(GeoDataFrame, Provenance)`, the frame carrying `FLD_ZONE` (EPSG:4326). Needs `[datasets]`. |
 
@@ -3894,8 +3894,7 @@ Carlo run, so what a "run" means is your choice:
   one "year." **Grounded** in the zone definitions.
 
 **Caveats:** bridges over a zone count as flooded unless you pass `elevated` (§17.6); interior rings/holes
-are ignored (slightly over-inclusive); cost is O(#rings × #edges) — dissolve the layer by
-zone for national-scale runs.
+are ignored (slightly over-inclusive).
 
 ```python
 import geopandas as gpd, gravel
@@ -4489,13 +4488,16 @@ print(places.summary())
 
 `service`, `source`, `date` and `originator` can also be given once as arguments, which fill only the rows that have none.
 
+Write dates as `YYYY-MM-DD`. A date like `03/12/2021` is read month first, unless another date in the column can only be day first.
+Column names match in any case. Renaming a column that is not there is an error.
+
 | Member | Description |
 |---|---|
 | `from_records(records, *, service, source, date, originator, columns)` | From a DataFrame, a GeoDataFrame of points, or a list of dicts. |
 | `from_csv(path, ...)` | The same from a file. Text stays text, so ids keep leading zeros. |
 | `table` | The usable facilities, one row each. |
 | `rejected` | Rows set aside, as they arrived, with a `reason`: no source, no date, date in the future, location out of range and so on. |
-| `corrections` | Every correction, with the original location, source and date. |
+| `corrections` | Every correction, beside everything the original record said. |
 | `correct(id, lat, lon, *, source, date, address, note)` | Move a facility. The old address is dropped. |
 | `close(id, *, source, date, note)` | Remove one that no longer operates. |
 | `add(service, name, lat, lon, *, source, date, id, address, note)` | Add one that is missing. |
@@ -4527,8 +4529,8 @@ people = us.population(area)
 
 | Function | Source |
 |---|---|
-| `us.facilities(bbox, services=("hospital",), *, endpoint, timeout)` | USGS National Structures Dataset. Types: `hospital`, `ambulance`, `fire_station` (fire and EMS), `police`, `school`; `us.SERVICES` gives the USGS name of each. |
-| `us.population(bbox, *, endpoint, timeout)` | 2020 Census block groups, each placed at its center of population. 50 states, DC and Puerto Rico. |
+| `us.facilities(bbox, services=("hospital",), *, endpoint, timeout=60)` | USGS National Structures Dataset. Types: `hospital`, `ambulance`, `fire_station` (fire and EMS), `police`, `school`; `us.SERVICES` gives the USGS name of each. |
+| `us.population(bbox, *, endpoint, timeout=60)` | 2020 Census block groups, each placed at its center of population. 50 states, DC and Puerto Rico. |
 
 - **Ask for an area larger than the one you are studying.** The nearest hospital is often in the next county.
 - `date` is when USGS last edited a record. It does not show that the place is still open, or still there. Use `correct`,
@@ -4541,16 +4543,19 @@ people = us.population(area)
   |---|---|---|---|
   | Hospitals (all 8 in the westernmost NC counties) | 8 | 1 | 0 |
   | Ambulance services | 25 | 2 | 6 |
-  | Fire stations | 25 | 1 | 2 |
+  | Fire stations | 25 | 2 | 1 |
   | Police stations | 25 | 4 | 1 |
   | Schools | 25 | 1 | 1 |
 
-  "Wrong" means closed, or operating more than 300 m from where USGS has it. All 9 were among the 66 records last edited in 2021
+  "Wrong" means closed, or operating more than 300 m from where USGS has it. All 10 were among the 66 records last edited in 2021
   or earlier; none were among the 42 edited since. The wrong hospital, Angel Medical Center in Franklin, moved about 2 km in 2022.
-  This is one rural region, so do not read it as a national rate. Every record and its source:
+  This is one rural region, so do not read it as a national rate.
+- **Errors like these matter less for totals than for single towns.** Correcting the hospital list for the eight westernmost NC
+  counties moved the average trip by 0.1 minutes. The share cut off in a flood went from 52% to 48%, because so few hospitals
+  serve that area. Look up the facilities that a whole valley depends on. Every record and its source:
   [`usgs_facility_check.csv`](https://github.com/rhoekstr/gravel/blob/main/data/sample-results/usgs_facility_check.csv).
 - A type with none in the area gives a warning. If USGS cannot be reached, or sends fewer records than it says it has, you get
-  an error rather than a short list.
+  an error rather than a short list. The same goes if USGS moves a type of service to another layer.
 
 ### 39.4 Access before and after (`services.access`)
 
@@ -4581,33 +4586,60 @@ Each type of service is analyzed on its own. Trips start or end partway along a 
 | `closed` | True where a road is closed in every run |
 | `edge_probabilities` | Chance that each edge closes. Drawn once per road in each run; see below. |
 | `slowdown` | How many times longer each road takes, 1 or more. The road stays open. |
-| `closed_facilities` | Ids of facilities that stop operating |
-| `runs`, `seed` | Used only when `edge_probabilities` leaves something to chance; otherwise there is one run. The same seed gives each road the same random numbers in every scenario. |
-| `time_limits` | Minutes, for the "within 30 minutes" shares |
-| `direction` | `"to"`: people travel to the service. `"from"`: it travels to them. One value, or `{service: direction}`. Ambulances, fire stations and police default to `"from"`, everything else to `"to"`. |
+| `closed_facilities` | Id or ids of facilities that stop operating |
+| `runs`, `seed` | 100 and 42 by default. Used only when `edge_probabilities` leaves something to chance; otherwise there is one run. The same seed gives each road the same random numbers in every scenario. |
+| `time_limits` | Minutes, for the "within 30 minutes" shares. 15, 30 and 60 by default. |
+| `direction` | `"to"`: people travel to the service. `"from"`: it travels to them. One value, or `{service: direction}`. Ambulances, fire stations and police default to `"from"`, everything else to `"to"`. `Fire Station` counts as `fire_station`. |
 | `max_snap_m` | How far people may be from a road, 2,000 m by default. A rural block group's center is often well off the road. |
 | `max_facility_snap_m` | How far a facility may be from a road, 500 m by default |
-| `pair_directions` | Both directions of a road close together, on by default |
+| `pair_directions` | Both directions of a road close together, at the larger of their two probabilities. On by default. |
 
 | Result | Contents |
 |---|---|
-| `summary()` | People cut off, extra minutes, shares within each time limit, then the sources and their ages |
+| `summary()` | What was changed, people cut off, extra minutes, shares within each time limit, then the sources and their ages |
 | `to_frame()` | One row per place and service |
 | `runs_frame()` | One row per run and service, in people |
-| `facility_frame()` | How many people each facility is nearest to, before and after |
+| `facility_frame()` | One row per facility |
+| `facilities`, `origins` | What went in |
+| `runs`, `seed`, `time_limits`, `direction` | The settings used |
+| `scenario` | How many road edges were closed, at risk or slowed, and which facilities closed |
 | `minutes_before`, `minutes_after` | The minutes themselves, by service: places, and runs × places. Infinite means cut off. |
 | `notes` | Anything that could make the numbers misleading |
 
+| `to_frame()` column | Meaning |
+|---|---|
+| `id`, `lat`, `lon`, `population` | The place |
+| `status` | `counted`; `already unreachable`: no route even with every road open; `off the map`: too far from any road |
+| `snap_m` | Meters from the place to the road it was attached to |
+| `facility_id`, `facility` | The nearest one with every road open |
+| `minutes_before` | Travel time with every road open |
+| `cut_off` | Share of runs, 0 to 1, in which no facility could be reached |
+| `minutes_after`, `minutes_added` | Averages over the runs in which one could |
+| `switched` | Share of runs in which a different facility was nearest. If two are exactly as near, either may be named. |
+| `within_30_before`, `within_30_after` | Share of runs within the limit, one pair for each limit |
+
+| `runs_frame()` column | Meaning |
+|---|---|
+| `people` | People with a route when every road is open. The other counts are out of them. |
+| `cut_off`, `switched` | People cut off, and people whose nearest facility changed |
+| `added_median`, `added_p90`, `added_max` | Minutes added, over the people not cut off |
+| `time_ratio` | Their total travel time, as a multiple of what it was |
+| `within_30_before`, `within_30_after` | People within the limit |
+
+`facility_frame()` is the facility table plus `snap_m` and the number of people each facility is nearest to: `people_before`,
+and `people_after` averaged over runs. `snap_m` is missing for a facility that was too far from a road to be used.
+
 **How roads close**
 
-A map draws one road as many short edges, about six on average on a full OSM map. Drawing each edge separately would make a road likelier
+A map draws one road as many short edges, about 6 to 13 on the maps we tried. Drawing each edge separately would make a road likelier
 to close just because it is drawn in more pieces. So each run draws one random number per *road*, meaning everything between two
 junctions, and an edge closes when that number is below the edge's own probability.
 
-- Every edge still closes as often as its probability says.
+- Every edge still closes as often as its probability says. If the two directions of a road differ, both use the larger.
 - Stretches of one road at equal risk close together. A stretch at higher risk can close while the rest stays open, and a
   bridge at zero never closes.
 - Different roads are independent, which understates how a real flood closes many nearby roads at once.
+- Roads you give no probability, or that lie outside the hazard data you fetched, never close.
 - `stochastic_fragility` draws per edge, so its runs differ from these on a full map. On a simplified graph an edge already is
   a road.
 - Averages settle slowly on large maps, because a few closures can decide access for many people. Compare two seeds before
@@ -4626,6 +4658,8 @@ junctions, and an edge closes when that number is below the edge's own probabili
   lower the average by removing the longest trips.
 - **Travel times come from the road map's assumed speeds**, with no traffic, turn delays, dispatch time or time to leave the house.
 - **Use a map larger than the area you are studying.** You get a warning if a facility that is off the map is closer, in a
-  straight line, than the one someone was matched with.
-- Map fragments with fewer than 100 junctions and one-way dead ends are never used to attach a place.
+  straight line, than the one someone was matched with. `notes` always counts the facilities that were not used.
+- **The road map must be weighted in seconds**, as `osm.load` gives. You get a warning if the speeds that implies are not
+  believable.
+- Map fragments with fewer than 100 map points, about a dozen roads, and one-way dead ends are never used to attach a place.
 - Do not use a simplified graph: removing or merging roads changes which ones a trip depends on.

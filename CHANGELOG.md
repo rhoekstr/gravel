@@ -20,9 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **An access guide and five examples**, from ten roads you can check by hand to an animated flood across eight counties.
 
 ### Changed
-- **Matching roads to hazard zones is much faster on large maps**, with the same results.
+- **Matching roads to many hazard zones is much faster on large maps**, with the same results.
 
 ### Fixed
+- **Points are always attached to the nearest road.** On maps with many long straight roads, `Snapper` could pick a farther one.
+  On OpenStreetMap maps the difference is rare and a few meters at most.
+- `hazard_edge_probabilities` refuses probabilities outside 0 to 1, graphs without coordinates and `elevated` flags that are text,
+  instead of returning misleading results.
 - `pip install "gravel-fragility[viz]"` works on Python 3.10 again.
 
 ## [4.1.0] — 2026-12-25

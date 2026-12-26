@@ -176,68 +176,76 @@ double EdgeIndex::bbox_min_dist(const BBox& box, Coord point) {
     return haversine_meters(point, {clat, clon});
 }
 
-std::vector<EdgeIndex::Candidate> EdgeIndex::query_nearest(Coord point, size_t k) const {
-    if (nodes_.empty()) return {};
+template <class F>
+void EdgeIndex::visit_by_box_distance(Coord point, F&& f) const {
+    if (nodes_.empty()) return;
 
     struct PQEntry {
         double dist;
-        uint32_t node_idx;
+        uint32_t idx;  // into entries_ if is_entry, else into nodes_
         bool is_entry;
-        uint32_t entry_idx;
         bool operator>(const PQEntry& o) const { return dist > o.dist; }
     };
-
     std::priority_queue<PQEntry, std::vector<PQEntry>, std::greater<>> pq;
 
     // Start from root (last node in the tree)
-    uint32_t root = static_cast<uint32_t>(nodes_.size() - 1);
-    pq.push({bbox_min_dist(nodes_[root].bbox, point), root, false, 0});
+    const uint32_t root = static_cast<uint32_t>(nodes_.size() - 1);
+    pq.push({bbox_min_dist(nodes_[root].bbox, point), root, false});
 
-    std::vector<Candidate> results;
-    results.reserve(k);
-
-    while (!pq.empty() && results.size() < k) {
-        auto top = pq.top();
+    while (!pq.empty()) {
+        const auto top = pq.top();
         pq.pop();
-
         if (top.is_entry) {
-            if (top.entry_idx < entries_.size()) {
-                const auto& entry = entries_[top.entry_idx];
-                if (entry.source < coords_.size() && entry.target < coords_.size()) {
-                    auto proj = project_to_segment(point, coords_[entry.source],
-                                                    coords_[entry.target]);
-                    results.push_back({entry, proj.distance_m});
-                }
+            const auto& entry = entries_[top.idx];
+            if (entry.source < coords_.size() && entry.target < coords_.size() &&
+                !f(top.dist, top.idx)) {
+                return;
             }
             continue;
         }
-
-        if (top.node_idx >= nodes_.size()) continue;
-        const auto& node = nodes_[top.node_idx];
-
-        if (node.is_leaf) {
-            for (uint32_t i = 0; i < node.count; ++i) {
-                uint32_t eidx = node.first_child + i;
-                if (eidx < entry_boxes_.size()) {
-                    double edist = bbox_min_dist(entry_boxes_[eidx], point);
-                    pq.push({edist, 0, true, eidx});
-                }
-            }
-        } else {
-            for (uint32_t i = 0; i < node.count; ++i) {
-                uint32_t child = node.first_child + i;
-                if (child < nodes_.size()) {
-                    double cdist = bbox_min_dist(nodes_[child].bbox, point);
-                    pq.push({cdist, child, false, 0});
-                }
-            }
+        if (top.idx >= nodes_.size()) continue;
+        const auto& node = nodes_[top.idx];
+        const std::size_t limit = node.is_leaf ? entry_boxes_.size() : nodes_.size();
+        for (uint32_t i = node.first_child; i < node.first_child + node.count && i < limit; ++i) {
+            const BBox& box = node.is_leaf ? entry_boxes_[i] : nodes_[i].bbox;
+            pq.push({bbox_min_dist(box, point), i, node.is_leaf});
         }
     }
+}
 
+std::vector<EdgeIndex::Candidate> EdgeIndex::query_nearest(Coord point, size_t k) const {
+    std::vector<Candidate> results;
+    if (k == 0) return results;
+    results.reserve(std::min(k, entries_.size()));
+    visit_by_box_distance(point, [&](double, uint32_t i) {
+        const auto& e = entries_[i];
+        results.push_back(
+            {e, project_to_segment(point, coords_[e.source], coords_[e.target]).distance_m});
+        return results.size() < k;
+    });
     std::sort(results.begin(), results.end(),
               [](const Candidate& a, const Candidate& b) { return a.min_dist_m < b.min_dist_m; });
-
     return results;
+}
+
+std::optional<EdgeIndex::Candidate> EdgeIndex::nearest(Coord point, double max_distance_m) const {
+    // The box distance is measured to the box's nearest latitude and longitude, which on a sphere
+    // is only almost its nearest point. The margin covers the difference.
+    constexpr double kMargin = 1.01;
+    std::optional<Candidate> best;
+    double limit = max_distance_m;
+    visit_by_box_distance(point, [&](double box_distance, uint32_t i) {
+        if (box_distance > limit * kMargin) return false;
+        const auto& e = entries_[i];
+        const double d = project_to_segment(point, coords_[e.source], coords_[e.target]).distance_m;
+        // The two directions of a road are equally near; the lower edge number wins.
+        if (d < limit || (best && d == limit && e.edge_offset < best->edge.edge_offset)) {
+            limit = d;
+            best = Candidate{e, d};
+        }
+        return true;
+    });
+    return best;
 }
 
 static constexpr char RTREE_MAGIC[4] = {'G', 'R', 'T', 'R'};

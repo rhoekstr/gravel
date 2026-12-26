@@ -111,7 +111,16 @@ def offline(town, monkeypatch, tmp_path):
 
     zones = gpd.GeoDataFrame({"FLD_ZONE": ["AE"], "ZONE_SUBTY": [None]},
                              geometry=[box(-83.021, 35.004, -83.019, 35.006)], crs=4326)
+    class Tags:  # the flooded road is a bridge called Main Street
+        def get(self, key):
+            graph = town.road_map()
+            on = town.on_roads(graph, {"BF": True}, False)
+            values = {"bridge": ("yes", ""), "name": ("Main Street", ""),
+                      "highway": ("primary", "residential")}[key]
+            return [values[0] if hit else values[1] for hit in on]
+
     monkeypatch.setattr(osm, "load", lambda path: town.road_map())
+    monkeypatch.setattr(osm, "load_with_metadata", lambda path: (town.road_map(), Tags()))
     monkeypatch.setattr(us, "facilities", facilities)
     monkeypatch.setattr(us, "population", lambda area: town.people())
     monkeypatch.setattr(nfhl, "fetch", lambda area: (zones, None))
@@ -131,9 +140,13 @@ def test_the_guide_runs(offline):
     # The correction in the guide is for a real hospital, far outside the ten-road town.
     code = code.replace("35.19275, -83.35977", "35.01, -83.02")
     out = _run(code)
-    assert len(out["worst"]) == 6 and out["result"].runs == 200
-    assert (out["bridges_open"].minutes_after["hospital"]
-            == out["result"].minutes_after["hospital"]).all()
+    assert len(out["worst"]) == 6 and out["bridges_flood"].runs == 200
+    assert out["closed"].sum() == 2 and set(out["slowdown"]) == {1.2, 1.5}
+    # The only flooded road is a bridge, so it closes in the second run of the guide and not the first.
+    assert not (out["chance"] > 0).any()
+    flooded = out["bridges_flood"].minutes_after["hospital"]
+    assert (flooded >= out["result"].minutes_after["hospital"]).all()
+    assert (flooded > out["result"].minutes_after["hospital"]).any()
 
 
 def test_the_reference_samples_run(offline, town):

@@ -1,12 +1,14 @@
 """gravel.services.Facilities: every location has a source, and nothing is lost silently."""
 
+import warnings
+
 import numpy as np
 import pytest
 
 pd = pytest.importorskip("pandas")
 
 from gravel import services  # noqa: E402
-from gravel.services import Facilities  # noqa: E402
+from gravel.services import Facilities, combine  # noqa: E402
 
 GOOD = {"id": "a", "service": "hospital", "name": "General", "lat": 35.4, "lon": -83.4,
         "source": "County list", "date": "2024-05-01"}
@@ -38,7 +40,9 @@ def test_a_complete_row_is_kept():
     ({"date": "last spring"}, "date not readable"),
     ({"date": "2999-01-01"}, "date in the future"),
     ({"lat": None}, "no location"),
-    ({"lon": "west"}, "no location"),
+    ({"lon": "west"}, "location not readable"),
+    ({"source": "nan"}, "no source"),
+    ({"source": "None"}, "no source"),
     ({"lat": 135.0}, "location out of range"),
     ({"lat": np.inf}, "location out of range"),
     ({"lat": 0, "lon": 0}, "location is 0, 0"),
@@ -74,6 +78,16 @@ def test_an_unreadable_date_is_not_papered_over_by_the_default():
     (np.datetime64("2023-08-01"), "2023-08-01"),
     (1690848000000, None),  # a raw machine timestamp is refused, not read as 1970
     (True, None),
+    ("00:00.0", None),  # a time alone is not today, nor are "now" and "today"
+    ("10:30", None),
+    ("12:00 AM", None),
+    ("now", None),
+    ("today", None),
+    ("2021.5", None),
+    ("May 2021", "2021-05-01"),
+    ("1-Aug-2023", "2023-08-01"),
+    ("20230801", "2023-08-01"),
+    ("8/1/23", "2023-08-01"),
 ])
 def test_dates_in_many_forms(value, want):
     f = Facilities.from_records([GOOD, {**GOOD, "id": "b", "date": value}])
@@ -81,6 +95,18 @@ def test_dates_in_many_forms(value, want):
         assert f.rejected["reason"].tolist() == ["date not readable"]
     else:
         assert f.table.loc[1, "date"] == pd.Timestamp(want)
+
+
+@pytest.mark.parametrize("given, want", [
+    (["25/11/2021", "03/12/2021", "2022-01-12"], ["2021-11-25", "2021-12-03", "2022-01-12"]),
+    (["11/25/2021", "03/12/2021", "2022-01-12"], ["2021-11-25", "2021-03-12", "2022-01-12"]),
+    (["25/11/2021", "11/25/2021", "03/12/2021", "4/4/2021"],
+     ["2021-11-25", "2021-11-25", None, "2021-04-04"]),
+])
+def test_slash_dates_are_read_the_same_way_down_a_column(given, want):
+    f = Facilities.from_records([{**GOOD, "id": i, "date": d} for i, d in enumerate(given)])
+    assert f.table["date"].tolist() == [pd.Timestamp(d) for d in want if d]
+    assert f.rejected["reason"].tolist() == ["date not readable"] * want.count(None)
 
 
 def test_nothing_usable_is_an_error_but_an_empty_list_is_not():
@@ -108,6 +134,29 @@ def test_csv_keeps_leading_zeros_and_renames(tmp_path):
     )
     assert f.table.loc[0, "id"] == "00012"
     assert f.table.loc[0, "lat"] == 35.1
+
+
+def test_a_misspelled_rename_is_an_error():
+    rows = [{"lat": 35, "lon": -83, "Recorded_By": "County"}]
+    with pytest.raises(ValueError, match="Recorded By, which is not in the data.*Recorded_By"):
+        Facilities.from_records(rows, columns={"Recorded By": "source"}, service="hospital",
+                                source="My list", date="2026-12-01")
+
+
+def test_headers_match_whatever_their_case():
+    f = Facilities.from_records([{"ID": 1, "Lat": 35, "LON": -83, "Source": "County", "Date": 2009}],
+                                service="hospital", source="My list", date="2026-12-01")
+    assert f.table.loc[0, ["id", "source"]].tolist() == ["1", "County"]
+    assert f.table.loc[0, "date"] == pd.Timestamp("2009-01-01")
+
+
+def test_a_plain_table_may_have_a_geometry_column():
+    assert len(Facilities.from_records([{**GOOD, "geometry": "POINT (-83 35)"}])) == 1
+
+
+def test_lists_compare_by_identity():
+    a, b = Facilities.from_records([GOOD]), Facilities.from_records([GOOD])
+    assert a != b and a in [b, a] and len({a, b}) == 2
 
 
 def test_geodataframe_points_are_converted():
@@ -158,6 +207,30 @@ def test_corrections_need_evidence(kwargs, message):
         _list().correct("h0", 35, -83, **kwargs)
     with pytest.raises(ValueError, match=message):
         _list().close("h0", **kwargs)
+
+
+def test_corrections_keep_everything_the_record_said():
+    f = Facilities.from_records([{**GOOD, "originator": "County GIS", "address": "1 Old St"}])
+    moved = f.correct(GOOD["id"], 35.1, -83.1, source="Visit", date="2025-01-01")
+    row = moved.corrections.iloc[0]
+    assert (row["original_originator"], row["original_address"]) == ("County GIS", "1 Old St")
+
+
+def test_automatic_ids_are_not_reused_and_types_hold():
+    how = {"source": "Visit", "date": "2025-01-01"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        f = (Facilities.from_records([GOOD]).add("hospital", "First", 35, -83, **how)
+             .close("added 1", **how).add("hospital", "Second", 35, -83, **how))
+    assert f.corrections["id"].tolist() == ["added 1", "added 1", "added 2"]
+    assert f.corrections["original_date"].dt.year.fillna(0).tolist() == [0, 2025, 0]
+    assert f.corrections["original_lat"].dtype == float
+
+
+def test_combine_takes_lists_one_by_one():
+    f = Facilities.from_records([GOOD])
+    with pytest.raises(TypeError, match=r"combine\(a, b\)"):
+        combine([f, f])
 
 
 def test_corrections_reject_unknown_ids_and_places():

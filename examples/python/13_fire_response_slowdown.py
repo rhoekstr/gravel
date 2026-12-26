@@ -13,6 +13,7 @@ What this does not tell you:
 - The real response time. This is driving only, at assumed speeds: nothing for dispatch, for
   volunteers getting to the station, or for an engine already out on another call.
 - How much snow slows an engine. The slowdowns below are scenarios to vary, not measurements.
+- What happens if bridges flood too. They stay open here, the milder case; example 12 compares both.
 """
 
 import argparse
@@ -43,7 +44,7 @@ def main():
     scenarios = {
         "Light snow": {"slowdown": np.where(main_road, 1.2, 1.5)},
         "Heavy snow": {"slowdown": np.where(main_road, 1.5, 3.0)},
-        "Flood": {"edge_probabilities": bridges_open, "runs": args.runs, "seed": 1},
+        "Flood, bridges open": {"edge_probabilities": bridges_open, "runs": args.runs, "seed": 1},
     }
     minutes = np.linspace(0, 40, 161)
     curves, rows = {}, []

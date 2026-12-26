@@ -40,7 +40,8 @@ def hazard_edge_probabilities(
     """Per-edge failure probability from ``(gravel.Polygon, probability)`` zones.
 
     An edge takes a zone's probability when ``rule`` places it inside the ring;
-    where zones overlap, the **maximum** wins; edges in no zone get ``baseline``.
+    where zones overlap, the **maximum** wins. ``baseline`` is the least any edge gets, so a zone
+    cannot lower it.
     The default rule flags every edge that touches the zone, using the real road
     shapes when a ``geometry`` (:class:`gravel.EdgeGeometry` aligned with ``graph``,
     e.g. ``simplify_graph(...).edge_geometry``) is given and straight segments
@@ -52,10 +53,20 @@ def hazard_edge_probabilities(
     simplified with ``SimplificationConfig.elevated_edges``, where one edge can be part
     bridge and part ordinary road. Returns a float64 array in CSR edge order, ready for
     :func:`gravel.stochastic_fragility`.
+
+    Raises ``ValueError`` if a probability is outside 0 to 1, or if the graph has no node
+    coordinates, since then nothing can be placed in a zone.
     """
+    zones = list(zones)
+    if not all(0 <= p <= 1 for p in (baseline, *(p for _, p in zones))):
+        raise ValueError("probabilities must be between 0 and 1")
+    if zones and not graph.has_coordinates:
+        raise ValueError("the graph has no node coordinates, so roads cannot be placed in a zone")
+    if elevated is not None and np.asarray(elevated).dtype.kind not in "buif":
+        raise ValueError(f"elevated must be True/False, got {np.asarray(elevated).dtype}")
     return np.asarray(
         _gravel.hazard_edge_probabilities(
-            graph, list(zones), float(baseline), rule, geometry, elevated
+            graph, zones, float(baseline), rule, geometry, elevated
         ),
         dtype=np.float64,
     )

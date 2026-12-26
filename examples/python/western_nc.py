@@ -13,7 +13,7 @@ Everything downloads itself except the roads. Those come from OpenStreetMap and 
     osmium merge part-*.osm.pbf -o area.osm.pbf
     osmium tags-filter area.osm.pbf w/highway -o western_nc.osm.pbf
 
-The four downloads are about 1.4 GB; the result is about 25 MB. The examples need about 7 GB of
+The four downloads are about 1.2 GB; the result is about 25 MB. The examples need about 7 GB of
 memory. Install with ``pip install "gravel-fragility[viz]"``.
 """
 

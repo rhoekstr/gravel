@@ -160,6 +160,6 @@ adjacency-driven pipeline which merges the relevant state OSM PBFs with
 
 108 USGS facility records in western North Carolina and nearby, each compared with its current published address in December
 2026: all 8 hospitals in the westernmost NC counties, and a random 25 each of ambulance services, fire stations, police
-stations and schools. `result` is `right`, `wrong` (closed, or operating more than 300 m away) or `unsettled`. `off_by_m` is blank
-where the new address could not be placed on a map. Addresses were looked up without seeing the USGS ones. Results by type are
+stations and schools. `result` is `right`, `wrong` (closed, or operating more than 300 m away) or `unsettled`. `off_by_m` is filled in only
+for wrong locations whose current address could be placed on a map. Addresses were looked up without seeing the USGS ones. Results by type are
 in `REFERENCE.md` §39.3.

@@ -90,18 +90,21 @@ analysis can use the same failures.
 
 ## The rule that comes first: every location has a source
 
-A wrong hospital location produces a confident, wrong answer about who is cut off.
+A result about who is cut off should always say which list of hospitals it rests on.
 
-**This is not hypothetical.** USGS last updated its record for Angel Medical Center in Franklin, NC in August 2021. The
-hospital moved to a new building about 1.5 miles away in September 2022. The record looks complete and is wrong.
+Lists go out of date. USGS last updated its record for Angel Medical Center in Franklin, NC in August 2021, and the hospital
+moved to a new building about 1.2 miles (2 km) away in September 2022. How much that matters depends on the question. Gravel is
+for totals and structure across an area, which a few misplaced hospitals barely move (measured below). It matters more for one
+town, or where a single hospital serves a whole valley.
 
-1. **No location without a source.** Every row carries the source dataset, the source's permanent ID, the originator and the
-   date the source last touched it. Rows missing any of these are rejected and counted.
-2. **Age is visible.** Every result reports the oldest and median record dates. `min_record_date` is available. Nothing is
-   dropped for age silently.
+1. **No location without a source.** Every row carries the source dataset, an ID, the originator and the date the source last
+   touched it. Rows with no source or date are set aside and counted. In your own list, rows are numbered if there is no ID
+   column, and the originator is the source unless you say otherwise.
+2. **Age is visible.** Every result reports the oldest, middle and newest record dates. `since(date)` sets older records aside.
+   Nothing is dropped for age silently.
 3. **Corrections are recorded, not overwritten.** `correct`, `add` and `close` each need a source and a date, and keep the
    original beside the change. Results say how many corrections were applied.
-4. **No silent merging.** Records within 100 m of each other are reported as possible duplicates.
+4. **No silent merging.** `possible_duplicates()` lists records within 100 m of each other and leaves them alone.
 5. **Attaching to a road is recorded.** The distance is kept, and anything beyond the limit (2 km for people, 500 m for facilities) is reported as
    unplaced, never forced onto a road.
 6. **Your own list follows the same rules.** A CSV or GeoDataFrame needs a source name and a date.
@@ -140,9 +143,9 @@ and 8 facilities, including rebuilding the graph:
 
 So 200 runs take about 10 seconds per service type on the full Buncombe map. No C++ is needed for speed.
 
-**One draw per road, not per map edge.** The full map of western North Carolina draws a road in about six pieces on average.
-Drawing each piece separately overstates closures: with every flood zone in the region flooded at once, it cut about 60% of
-people off from every listed hospital instead of about 53%. So each run draws one number per road, from junction to junction, and compares it with each
+**One draw per road, not per map edge.** The full map of western North Carolina draws a road in about eight pieces on
+average. Drawing each piece separately overstates closures: with every flood zone flooded at once, bridges included, it cut about
+71% of people in the eight counties off from every listed hospital instead of about 67%. So each run draws one number per road, from junction to junction, and compares it with each
 piece's own probability.
 
 **A hospital fails with its road.** A hospital sits partway along a road, so it connects to both ends of it, and those
@@ -180,15 +183,24 @@ and reconsider the source before building on it.
 
 ### Hand check of USGS locations (December 2026)
 
-Current addresses were looked up without seeing the USGS ones, then compared. **9 of 108 records were wrong** and 10 could not be
-settled, so the true rate in this sample is between 8% and 18%. One of 8 hospitals was wrong. The table by type is in
+Current addresses were looked up without seeing the USGS ones, then compared. **10 of 108 records were wrong** and 9 could not be
+settled, so the true rate in this sample is between 9% and 18%. One of 8 hospitals was wrong. The table by type is in
 `REFERENCE.md` §39.3, and every record is in `data/sample-results/usgs_facility_check.csv`.
 
-- **Age predicts it.** All 9 errors were in the 66 records last edited in 2021 or earlier, and none in the 42 edited since. In this
+- **Age predicts it.** All 10 errors were in the 66 records last edited in 2021 or earlier, and none in the 42 edited since. In this
   area 65% of records are that old. This pattern was noticed afterwards, not predicted, and the sample is small.
-- **What it means for 5.0.** Usable, with checking: `summary()` counts records over five years old, and the examples check every
-  hospital they use and correct Angel Medical Center in the open.
-- **A lead for later.** The national fire service's NERIS registry had a newer address for the one wrong fire station.
+- **It changes regional results little.** For the eight counties and a flood that spares bridges:
+
+  | Hospital list | Average trip, before | Within 30 min, before | Cut off in the flood | Within 30 min, in the flood |
+  |---|---|---|---|---|
+  | Corrected (one moved, one closed) | 14.5 min | 95.3% | 48.2% | 36.4% |
+  | As USGS lists it | 14.4 min | 95.3% | 52.2% | 30.9% |
+  | Corrected, then 3 of 22 moved 2 km at random, four times | 14.4 to 15.2 min | 94.6 to 95.3% | 48.2% each time | 31.0 to 36.4% |
+
+  Everyday access barely moves. Flood totals can shift by about five points, because so few hospitals serve the area.
+- **What it means for 5.0.** Usable as it comes for totals and patterns. For a single town, check the few facilities it depends on.
+  `summary()` counts records over five years old, and the examples correct the hospitals they use in the open.
+- **A lead for later.** The national fire service's NERIS registry had a newer address for one of the two wrong fire stations.
 
 ### Simulation examples
 
@@ -244,7 +256,7 @@ Robert gets a short report: what was found, what was fixed, what remains. **He d
 
 | Risk | Response |
 |---|---|
-| Hospitals that moved or closed | Ages shown, corrections, published hand-check error rate |
+| Hospitals that moved or closed | Small effect on regional totals (measured above); ages shown, corrections, published error rate |
 | Readers take "listed hospital" to mean emergency care | Label it in every output; the filter is the first follow-up |
 | Roads on raised embankments counted as flooded | Known limit of flat flood maps; run with bridges open and closed, and state it |
 | A source changes or disappears | Your own file always works (DD-8) |

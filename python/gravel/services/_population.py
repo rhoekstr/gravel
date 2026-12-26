@@ -17,7 +17,9 @@ from ._facilities import (
     _one_date,
     _pandas,
     _row_ids,
+    _text_column,
     _tidy,
+    _unreadable,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -26,7 +28,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..datasets._provenance import Provenance
 
 
-@dataclass(frozen=True, repr=False)
+@dataclass(frozen=True, repr=False, eq=False)
 class Population:
     """Places and how many people live at each.
 
@@ -63,14 +65,20 @@ class Population:
         """
         pd = _pandas()
         source, date = _need_text(source, "source"), _one_date(pd, date, "date")
-        raw = _tidy(pd, records, columns, ("lat", "lon", "population"))
+        raw = _tidy(pd, records, columns, ("lat", "lon", "population"),
+                    ("id", "lat", "lon", "population"))
+        if "population" in raw.columns:  # exported tables often write 1,234
+            text = _text_column(pd, raw, "population")
+            grouped = text.str.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?").fillna(False).astype(bool)
+            raw["population"] = text.where(~grouped, text.str.replace(",", ""))
         out = pd.DataFrame({"id": _row_ids(pd, raw)}, index=raw.index)
         for name in ("lat", "lon", "population"):
             out[name] = _number_column(pd, raw, name)
         people = out["population"]
         reason = _first_reason(pd, (
             ("no id", out["id"].isna()),
-            *_location_checks(out),
+            *_location_checks(pd, raw, out),
+            ("population not readable", _unreadable(pd, raw, "population", people)),
             ("no population", people.isna()),
             ("population below zero or infinite", (people < 0) | np.isinf(people)),
             ("id already used by an earlier row", out["id"].duplicated()),

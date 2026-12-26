@@ -160,11 +160,13 @@ private:
 };
 
 // The edges near a box, from a grid over the map. Each edge is filed under every cell its box meets.
+// For a handful of `boxes` the grid would cost more than it saves, so every edge is offered.
 class EdgeGrid {
 public:
-    EdgeGrid(const EdgeLines& lines, uint32_t edges)
-        : side_(std::clamp<std::size_t>(
+    EdgeGrid(const EdgeLines& lines, uint32_t edges, std::size_t boxes)
+        : scan_(boxes < kWorthGrid ? edges : 0), side_(std::clamp<std::size_t>(
               static_cast<std::size_t>(std::sqrt(static_cast<double>(edges) / 4.0)), 1, 4096)) {
+        if (boxes < kWorthGrid) return;
         for (uint32_t e = 0; e < edges; ++e) {
             const Box& b = lines.box(e);
             if (!is_finite(b)) continue;
@@ -198,6 +200,7 @@ public:
     // Calls `f` with every edge whose box overlaps `box`, and some others. Repeats are possible.
     template <class F>
     void near(const Box& box, F&& f) const {
+        for (uint32_t e = 0; e < scan_; ++e) f(e);
         for (uint32_t e : everywhere_) f(e);
         if (!box.overlaps(extent_)) return;
         visit(cells(box), [&](std::size_t c) {
@@ -206,13 +209,15 @@ public:
     }
 
 private:
-    static constexpr std::size_t kMaxCells = 64;  // longer edges are offered for every box
+    static constexpr std::size_t kMaxCells = 64;   // longer edges are offered for every box
+    static constexpr std::size_t kWorthGrid = 8;   // fewer boxes than this are quicker by scanning
 
     struct Cells {
         std::size_t lat0, lat1, lon0, lon1;  // inclusive
         std::size_t count() const { return (lat1 - lat0 + 1) * (lon1 - lon0 + 1); }
     };
 
+    uint32_t scan_;     // offer edges 0 to here for every box, because there is no grid
     std::size_t side_;  // cells along each axis
     Box extent_;
     double lat_scale_ = 0.0, lon_scale_ = 0.0;
@@ -420,7 +425,7 @@ std::vector<double> hazard_edge_probabilities(
 
     if (rule == HazardRule::INTERSECTS) {
         const EdgeLines lines(graph, geometry);
-        const EdgeGrid grid(lines, m);
+        const EdgeGrid grid(lines, m, zones.size());
         for (const auto& [polygon, prob] : zones) {
             const RingIndex ring(polygon.vertices);
             grid.near(ring.box(), [&, prob = prob](uint32_t e) {
@@ -442,7 +447,7 @@ std::vector<double> hazard_edge_probabilities(
 
     // Only the ends of an edge matter here, so its shape is left out.
     const EdgeLines lines(graph, nullptr);
-    const EdgeGrid grid(lines, m);
+    const EdgeGrid grid(lines, m, zones.size());
     std::vector<std::size_t> tested(n, 0);  // the last zone each node was tested against, from 1
     std::vector<char> inside(n, 0);
     for (std::size_t z = 0; z < zones.size(); ++z) {
