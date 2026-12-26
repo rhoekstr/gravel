@@ -59,7 +59,7 @@ Who can still reach a hospital or fire station when roads fail. Start with the
 | [15_shrinking_access.py](python/15_shrinking_access.py) | An animated map of access shrinking as a flood gets worse | same |
 
 Examples 12 to 15 share one road map. [`western_nc.py`](python/western_nc.py) has the commands that make it. Each takes one to
-three minutes.
+four minutes.
 
 Install extras with, for example, `pip install "gravel-fragility[viz]"`.
 

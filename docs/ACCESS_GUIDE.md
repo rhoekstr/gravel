@@ -16,7 +16,7 @@ from gravel import services
 from gravel.datasets import osm
 from gravel.services import us
 
-graph = osm.load("region.osm.pbf")               # the full road map, not a simplified one
+graph, tags = osm.load_with_metadata("region.osm.pbf")   # the full road map, not a simplified one
 area = (-84.4, 34.85, -82.45, 35.85)             # west, south, east, north
 
 places = us.facilities(area, services=["hospital", "fire_station"])
@@ -38,11 +38,12 @@ places = services.Facilities.from_csv(
 
 ## 2. Check the list
 
-A hospital in the wrong place gives a confident, wrong answer. So every location carries a source and a date, and rows without
-them are set aside in `places.rejected`, never guessed at.
+Every location carries a source and a date, and rows without them are set aside in `places.rejected`, never guessed at.
 
-Locations go out of date. When we looked up 108 USGS records in western North Carolina, 9 were wrong. Check the ones your answer
-depends on, and fix them in the open:
+Some locations are out of date. When we looked up 108 USGS records in western North Carolina, 10 were wrong. For totals and
+patterns across an area that matters less than it sounds: correcting every hospital in our eight-county example moved average
+travel time by 0.1 minutes and the share of people cut off in a flood from 52% to 48%. It matters most where one hospital serves
+a whole valley, so look up those, and fix them in the open:
 
 ```python
 places = us.facilities(area, services=["hospital", "fire_station"])
@@ -56,7 +57,7 @@ places = places.correct(
 
 ## 3. Say what goes wrong
 
-Any mix of these, one value per directed edge in the order of `graph.to_coo()`:
+Any mix of these:
 
 | You want | Pass |
 |---|---|
@@ -65,14 +66,46 @@ Any mix of these, one value per directed edge in the order of `graph.to_coo()`:
 | These roads are slower | `slowdown=` 1 is normal, 3 takes three times as long |
 | This hospital has shut | `closed_facilities=` ids |
 
-For a flood, FEMA's zones give the chances:
+The first three take one value for each piece of road on the map. A two-way street has two, one for each direction. The map's tags
+help you build them:
 
 ```python
+import gravel
+import numpy as np
+
+# Close one road by name.
+closed = np.array(tags.get("name")) == "Main Street"
+
+# Close everything inside an area you draw, such as a landslide. Corners are latitude, longitude.
+slide = gravel.Polygon()
+slide.vertices = [gravel.Coord(35.40, -83.45), gravel.Coord(35.40, -83.44), gravel.Coord(35.41, -83.44)]
+closed = closed | (gravel.hazard_edge_probabilities(graph, [(slide, 1.0)]) > 0)
+
+# Snow: main roads take 1.2 times as long, the rest 1.5 times.
+main = np.isin(np.array(tags.get("highway")), ["motorway", "trunk", "primary"])
+slowdown = np.where(main, 1.2, 1.5)
+```
+
+For a flood, FEMA's zones give the chances. FEMA's server refuses large areas, so ask for small tiles:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+import pandas as pd
 from gravel.datasets import nfhl
 
-zones, _ = nfhl.fetch((-83.5, 35.35, -83.3, 35.5))
-chance = nfhl.edge_probabilities(graph, zones)
+west, south, east, north = area
+tiles = [(x, y, x + 0.1, y + 0.1)
+         for x in np.arange(west, east, 0.1) for y in np.arange(south, north, 0.1)]
+with ThreadPoolExecutor(4) as pool:
+    zones = pd.concat(pool.map(lambda tile: nfhl.fetch(tile)[0], tiles)).drop_duplicates("geometry")
+bridges = osm.elevated_edges(tags)
+chance = nfhl.edge_probabilities(graph, zones, elevated=bridges)      # the water passes under bridges
 ```
+
+**The zones must cover the whole road map.** A road outside the area you fetched never closes, and nothing can tell you that you
+stopped too soon. For an area this size, save the tiles as you go;
+[`western_nc.py`](https://github.com/rhoekstr/gravel/blob/main/examples/python/western_nc.py) shows how.
 
 This assumes **every mapped zone floods at once**, with illustrative chances that you can change. It tells you who depends on
 roads in flood zones, not how likely a flood is.
@@ -88,6 +121,8 @@ result = services.access(
 print(result.summary())
 ```
 
+The summary ends with notes on anything that could mislead you, such as a hospital that is too far from any road to be used.
+
 Each type of service is analyzed on its own. People drive *to* a hospital, but an engine drives *from* its station, and Gravel
 handles that by default.
 
@@ -98,16 +133,17 @@ table = result.to_frame()
 worst = table[table["service"] == "hospital"].nlargest(10, "cut_off")
 ```
 
+Here `cut_off` is the share of runs in which that neighborhood was cut off, from 0 to 1.
+
 ## 5. Compare two situations
 
-Use the same `seed`. Each road then gets the same luck in both, so the difference comes from what you changed:
+Use the same `seed`. Each road then gets the same luck in both, so the difference comes from what you changed. Here, the bridges flood too:
 
 ```python
-elevated = [False] * graph.edge_count            # or osm.elevated_edges(tags), to keep bridges open
-bridges_open = services.access(
+bridges_flood = services.access(
     graph, places, people,
-    edge_probabilities=nfhl.edge_probabilities(graph, zones, elevated=elevated),
-    runs=200, seed=1,
+    edge_probabilities=nfhl.edge_probabilities(graph, zones),
+    runs=200, seed=1, time_limits=[15, 30],
 )
 ```
 

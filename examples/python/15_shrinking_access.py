@@ -11,6 +11,7 @@ play button and a slider instead of a GIF.
 What this does not tell you:
 
 - How a real flood unfolds. The steps are a dial on the chance of closure, not hours or inches.
+- What happens if bridges flood too. They stay open here, the milder case; example 12 compares both.
 - The average outcome. This is one random draw of road closures; change ``--seed`` for another, and
   see example 12 for averages.
 """
@@ -51,6 +52,7 @@ def main():
     hospitals, people = load_hospitals(), load_people()
     chance, _ = flood_chances(graph, tags)
 
+    print("Bridges stay open throughout; if they flood too, more people are cut off (example 12).")
     severity = np.linspace(0, 1, args.steps + 1)
     minutes = np.array([
         services.access(graph, hospitals, people, edge_probabilities=chance * dial, runs=1,
