@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   location has a source and a date. Rows without them are set aside with a reason, and corrections keep the original.
 - **US facilities and population.** `gravel.services.us` loads hospitals, ambulance services, fire stations, police and schools
   from USGS, and 2020 population from the Census.
+- **Who is cut off, and how much longer trips take.** `services.access` compares access to each type of service before and after
+  roads close or slow down, for trips to a hospital or from a fire station, with time limits, repeated random runs and closed
+  facilities.
 
 ## [4.1.0] — 2026-12-25
 

@@ -164,8 +164,8 @@ Each milestone is its own pull request, merged when its checks pass.
 | 1 | **Facility table and source rules** (done): service types, sources, ages, corrections, duplicates, your own CSV | Rows without a source are rejected and counted; a correction keeps the original |
 | 2 | **USGS facilities and Census population** (done; results below) | Every listed hospital in the 8 westernmost NC counties, and a random sample of 25 of each other type, is checked by hand; error rates go in the docs, good or bad |
 | 3 | **`FailureSampler` in the core** (done) | `stochastic_fragility` uses it and gives bit-identical results |
-| 4 | **Access analysis**, roads open and closed, both directions, several types at once | Matches brute force on small graphs with one-way streets, unreachable places and facilities on closed roads |
-| 5 | **Travel time that gets worse**: time limits, slowdowns, repeated runs with failure probabilities | Same seed, same answer at any thread count; a slowdown of 1 changes nothing; off-map warning works at a county edge |
+| 4 | **Access analysis** (done), roads open and closed, both directions, several types at once | Matches brute force on small graphs with one-way streets, unreachable places and facilities on closed roads |
+| 5 | **Travel time that gets worse** (done): time limits, slowdowns, repeated runs with failure probabilities | Same seed, same answer at any thread count; a slowdown of 1 changes nothing; off-map warning works at a county edge |
 | 6 | **Simulation examples** (below) | Each runs from a clean install and its text matches its output |
 | 7 | **Documentation tightening** | Checklist below complete |
 | 8 | **Release review** (below) | Every confirmed finding is fixed, or accepted by Robert |
