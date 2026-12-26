@@ -1,7 +1,7 @@
 """Watch access to hospitals shrink as a flood gets worse.
 
-Turns the flood up in steps, from no closures to the full chance of closing in every mapped flood
-zone. Each road keeps the same luck throughout, so once it closes it stays closed.
+Turns the flood up in steps, from no closures to the full chance of closing on every road in a mapped
+flood zone, except bridges. Each road keeps the same luck throughout, so once it closes it stays closed.
 
     python examples/python/15_shrinking_access.py western_nc.osm.pbf shrinking_access.gif
 
@@ -80,7 +80,8 @@ def main():
               handler_map={tuple: HandlerTuple()})
     line.plot(severity, totals[:, 2], color="#191919", linewidth=2)
     marker, = line.plot([0], [0], "o", ms=9, color="#191919", mec="white", mew=2, clip_on=False)
-    line.set(xlim=(0, 1), ylim=(0, 1), yticks=[0, 0.5, 1], xlabel="How bad the flood is")
+    line.set(xlim=(0, 1), ylim=(0, 1), yticks=[0, 0.5, 1],
+             xlabel="How bad the flood is (bridges stay open)")
     for axis in (line.xaxis, line.yaxis):
         axis.set_major_formatter(lambda value, _: f"{value:.0%}")
     line.set_title("Share of people cut off", loc="left", fontsize=10)

@@ -573,7 +573,7 @@ def test_bad_road_times_are_refused(bad, message):
 
 def test_wrong_kinds_of_argument_are_named():
     g, fs, who = street(), facilities(("a", 0.5)), people((1, 1))
-    with pytest.raises(TypeError, match="graph must be a Graph, not tuple"):
+    with pytest.raises(TypeError, match="graph must be a Graph, not tuple; pass the first item"):
         run((g, None), fs, who)
     with pytest.raises(TypeError, match="facilities must be a Facilities, not Population"):
         run(g, who, fs)
@@ -631,6 +631,11 @@ def test_parallel_roads_that_take_equally_long_keep_their_own_risk():
     chance[np.flatnonzero((source == 2) & (target == 1))[1]] = 0.5
     r = run(g, facilities(("a", 0.0)), people((3, 10)), edge_probabilities=chance, runs=200)
     assert r.to_frame()["cut_off"].tolist() == [0.0]
+    # With road A closed for certain, someone who lives on it is cut off.
+    middle = services.Population.from_records(
+        [{"lat": 35.0, "lon": -83.0 + 1.5 * STEP, "population": 1}], source="T", date=2020)
+    r = run(g, facilities(("a", 0.0)), middle, closed=chance > 0)
+    assert r.to_frame()["cut_off"].tolist() == [1.0]
 
 
 def test_too_many_runs_to_hold_is_an_error():

@@ -269,7 +269,9 @@ def access(
     for value, kind, name in ((graph, Graph, "graph"), (facilities, Facilities, "facilities"),
                               (origins, Population, "origins")):
         if not isinstance(value, kind):
-            raise TypeError(f"{name} must be a {kind.__name__}, not {type(value).__name__}")
+            hint = "; pass the first item of what load_with_metadata returns" if (
+                kind is Graph and isinstance(value, tuple)) else ""
+            raise TypeError(f"{name} must be a {kind.__name__}, not {type(value).__name__}{hint}")
     max_snap_m, max_facility_snap_m = float(max_snap_m), float(max_facility_snap_m)
     if isinstance(closed_facilities, str):
         closed_facilities = [closed_facilities]
@@ -330,9 +332,10 @@ def access(
     if size > _MAX_RESULT_BYTES:
         raise ValueError(f"{runs:,} runs for {len(people):,} places and {len(services)} services "
                          f"would need {size / 1e9:,.0f} GB; use fewer runs")
-    # The probabilities tell apart two roads that share both ends and take equally long.
+    # What happens to each road tells apart two that share both ends and take equally long.
+    fate = np.zeros(edges) if chance is None else chance
     twins = np.asarray(FailureSampler(
-        graph, np.zeros(edges) if chance is None else chance, pair_directions=True).twins)
+        graph, fate if closed is None else np.where(closed, 1.0, fate), pair_directions=True).twins)
     closures = None if chance is None else RoadClosures(graph, twins, chance, pair_directions)
     network = ServiceNetwork(
         graph, twins, spots, groups, [ways[s] == "from" for s in services])

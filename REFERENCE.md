@@ -4636,7 +4636,7 @@ A map draws one road as many short edges, about 6 to 13 on the maps we tried. Dr
 to close just because it is drawn in more pieces. So each run draws one random number per *road*, meaning everything between two
 junctions, and an edge closes when that number is below the edge's own probability.
 
-- Every edge still closes as often as its probability says.
+- Every edge still closes as often as its probability says. If the two directions of a road differ, both use the larger.
 - Stretches of one road at equal risk close together. A stretch at higher risk can close while the rest stays open, and a
   bridge at zero never closes.
 - Different roads are independent, which understates how a real flood closes many nearby roads at once.
