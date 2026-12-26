@@ -1,6 +1,6 @@
 # Gravel — Product Requirements Document
 
-**Reflects Gravel 4.1.0.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-25
+**Reflects Gravel 5.0.0.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-25
 
 ## Executive Summary
 
@@ -10,7 +10,7 @@ replacement-path fragility analysis to produce composite isolation scores for ge
 supporting disaster-preparedness research, infrastructure planning, and transportation-equity
 analysis.
 
-Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **4.1.0**, Apache-2.0.
+Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **5.0.0**, Apache-2.0.
 (conda-forge is not a current channel; the feedstock is out of date — install via pip.) It is
 deliberately **dual-purpose**:
 
@@ -62,7 +62,7 @@ counties, states, and regions.
 5. **Directional analysis** — reveal asymmetric vulnerability (e.g., a coastal town's evacuation
    routes north are fine but east is fragile)
 
-## What Gravel Computes Today (current capability, 4.1.0)
+## What Gravel Computes Today (current capability, 5.0.0)
 
 Gravel's **core fragility is topological**: it removes edges and recomputes shortest-paths /
 isolation, with no traffic-assignment flow, congestion, or user-equilibrium model — edge `Weight` is
@@ -119,6 +119,12 @@ core. This is a deliberate, defensible position (see DD-6 and the Roadmap), not 
 **Traffic assignment** (`gravel.flow`, experimental, outside DD-6)
 - User equilibrium on top of the core, and the region-wide delay a closure causes (`flow_fragility`)
 
+**Access to services** (`gravel.services`, a Python layer on the public API)
+- `access` — who can still reach a hospital, fire station or other service when roads close or slow down, and how much longer it
+  takes; shortest paths only, so it respects DD-6
+- `Facilities` and `Population` — your own lists or US data (USGS, Census); every location carries a source and a date. Decisions:
+  [`SERVICE_ACCESS.md`](SERVICE_ACCESS.md)
+
 **Realism and robustness**
 - Hazard zones close every road that crosses them, along its real shape
 - Both directions of a road close together in stochastic runs
@@ -128,6 +134,7 @@ core. This is a deliberate, defensible position (see DD-6 and the Roadmap), not 
 ### Current limitations
 
 - Hazard overlap is judged in plan view, and holes in hazard polygons are ignored.
+- Access to services counts *listed* facilities: nothing says whether a hospital is open or has an emergency department.
 - Real traffic response is not modeled in the core (DD-6); `gravel.flow` is experimental.
 - conda-forge packages are not maintained; PyPI is the only channel.
 
@@ -374,7 +381,8 @@ worth doing once a physical redistribution model exists to test against it.
 
 - **Build without network access.** Eigen is vendored; Spectra, nlohmann/json, pybind11 and Catch2 are still cloned from
   GitHub at build time, so an outage there can block a release.
-- **Elevation-aware flood exposure.** A bridge deck above the flood is still flagged as closed.
+- **Emergency-department filter**, and other follow-ups to access to services: [`SERVICE_ACCESS.md`](SERVICE_ACCESS.md), "After 5.0".
+- **Elevation-aware flood exposure.** Bridges can be kept open, but flood depth and embankments are not considered.
 - **More hazards.** Hurricane and tornado tracks need buffering; burn severity is a raster.
 - **Customizable Contraction Hierarchies (CCH).** Metric-independent structure (nested-dissection
   order + triangulated shortcuts) built once, then fast weight *customization* — an edge removal

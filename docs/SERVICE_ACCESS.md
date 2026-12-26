@@ -1,6 +1,6 @@
 # Gravel 5.0: Access to Services
 
-*Status: **in progress.** The build order below marks what is done. Companion to [`PRD.md`](PRD.md).*
+*The plan and decisions behind `gravel.services`. Companion to [`PRD.md`](PRD.md).*
 
 ## The question
 
@@ -175,8 +175,8 @@ Each milestone is its own pull request, merged when its checks pass.
 | 4 | **Access analysis** (done), roads open and closed, both directions, several types at once | Matches brute force on small graphs with one-way streets, unreachable places and facilities on closed roads |
 | 5 | **Travel time that gets worse** (done): time limits, slowdowns, repeated runs with failure probabilities | Same seed, same answer at any thread count; a slowdown of 1 changes nothing; off-map warning works at a county edge |
 | 6 | **Simulation examples** (done; below) | Each runs from a clean install and its text matches its output |
-| 7 | **Documentation tightening** (guide and tested samples done; highlights and README come with the release) | Checklist below complete |
-| 8 | **Release review** (below) | Every confirmed finding is fixed, or accepted by Robert |
+| 7 | **Documentation tightening** (done) | Checklist below complete |
+| 8 | **Release review** (done; below) | Every confirmed finding is fixed, or accepted by Robert |
 
 Milestones 1 and 3 can be built side by side. Milestone 2 is a checkpoint: if the hand check finds many wrong locations, stop
 and reconsider the source before building on it.
@@ -226,7 +226,12 @@ Angel Medical Center, which moved in 2022, and Asheville Specialty Hospital, whi
 
 ## Release review
 
-No 5.0 release until this is done. It covers everything new in 5.0 plus the core code it relies on.
+**Result (December 2026):** six reviewers raised 55 findings. Three more agents tried to disprove them: 47 were reproduced, 7 were
+duplicates and 1 was intended behavior. Every reproduced finding is fixed. The most serious were a facility id given as plain text
+closing other facilities, people at exactly the same point as a facility never being cut off, and misread dates and column names.
+Hospital and fire station results for two counties, and the example of hospitals closing one at a time, matched separate code.
+
+It covers everything new in 5.0 plus the core code it relies on.
 
 **Independent reviewers, each with one job**, working from the code and this plan rather than from the author's summary:
 

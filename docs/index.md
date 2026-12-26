@@ -74,6 +74,7 @@ print(f"Isolation risk: {result.isolation_risk:.3f}")
 - **Fast**: a 200,000-node county loads and preprocesses in about a second, and shortest-path queries take microseconds
 - **Several ways to fail a network**: random and worst-first road closures, hazard footprints, per-road closure probabilities
 - **Weighted by people, if you like**: score isolation by who lives there, not just by intersections
+- **Access to services**: who can still reach a hospital or fire station when roads fail, and how much longer it takes. See the [guide](ACCESS_GUIDE.md)
 - **Hazards and networks included**: loaders for FEMA flood zones, ShakeMaps, drought and FEMA's risk index, plus power, internet, air and transit networks
 - **US-ready**: Census TIGER boundary loaders and FIPS lookups
 - **Maps**: static, interactive and animated, through `gravel.viz`
