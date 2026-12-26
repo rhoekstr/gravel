@@ -5,6 +5,10 @@
 #include "gravel/ch/ch_query.h"
 #include "gravel/ch/contraction.h"
 #include "gravel/core/dijkstra.h"
+#include "gravel/core/geo_math.h"
+#include <algorithm>
+#include <limits>
+#include <random>
 #include <utility>
 #include <stdexcept>
 #include <vector>
@@ -135,4 +139,34 @@ TEST_CASE("Snapper requires graph with coordinates", "[snap]") {
     std::vector<Edge> edges = {{0, 1, 1.0}};
     ArrayGraph g(2, std::move(edges));
     REQUIRE_THROWS_AS(Snapper(g), std::runtime_error);
+}
+
+TEST_CASE("Snapping finds the nearest road among long diagonal ones", "[snap]") {
+    // Forty long roads fan out from one town, so most of their boxes cover any given point.
+    std::vector<Coord> coords = {{35.0, -83.0}};
+    std::vector<Edge> edges;
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> offset(-1.0, 1.0);
+    for (NodeID v = 1; v <= 40; ++v) {
+        coords.push_back({35.0 + offset(rng), -83.0 + offset(rng)});
+        edges.push_back({0, v, static_cast<Weight>(v)});
+        edges.push_back({v, 0, static_cast<Weight>(v)});
+    }
+    const ArrayGraph bare(static_cast<NodeID>(coords.size()), std::move(edges));
+    const ArrayGraph g(bare.raw_offsets(), bare.raw_targets(), bare.raw_weights(), coords);
+    const Snapper snapper(g);
+    for (int i = 0; i < 300; ++i) {
+        const Coord p{35.0 + offset(rng), -83.0 + offset(rng)};
+        double nearest = std::numeric_limits<double>::infinity();
+        for (NodeID v = 1; v <= 40; ++v) {
+            // The two directions of a very long road are measured slightly differently.
+            nearest = std::min({nearest, project_to_segment(p, coords[0], coords[v]).distance_m,
+                                project_to_segment(p, coords[v], coords[0]).distance_m});
+        }
+        const auto hit = snapper.snap(p, 1e7);
+        REQUIRE(hit.valid());
+        REQUIRE_THAT(hit.snap_distance_m, WithinAbs(nearest, 1e-6));
+        REQUIRE(hit.edge_weight == static_cast<Weight>(std::max(hit.edge_source, hit.edge_target)));
+        REQUIRE_FALSE(snapper.snap(p, nearest * 0.999).valid());
+    }
 }

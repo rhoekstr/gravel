@@ -21,50 +21,24 @@ Snapper::Snapper(const ArrayGraph& graph)
 }
 
 SnapResult Snapper::snap(Coord point, double max_distance_m) const {
-    auto candidates = index_.query_nearest(point, 16);
-
     SnapResult best;
-    double best_dist = max_distance_m;
+    const auto found = index_.nearest(point, max_distance_m);
+    if (!found) return best;
 
-    for (const auto& cand : candidates) {
-        // Early termination: if bbox lower bound exceeds current best, skip rest
-        if (cand.min_dist_m > best_dist) break;
-
-        NodeID u = cand.edge.source;
-        NodeID v = cand.edge.target;
-        auto coord_u = graph_.node_coordinate(u);
-        auto coord_v = graph_.node_coordinate(v);
-        if (!coord_u || !coord_v) continue;
-
-        auto proj = project_to_segment(point, *coord_u, *coord_v);
-
-        if (proj.distance_m < best_dist) {
-            best_dist = proj.distance_m;
-
-            // Get edge weight from graph
-            auto targets = graph_.outgoing_targets(u);
-            auto weights = graph_.outgoing_weights(u);
-            Weight edge_weight = 0.0;
-            for (uint32_t i = 0; i < targets.size(); ++i) {
-                if (targets[i] == v) {
-                    edge_weight = weights[i];
-                    break;
-                }
-            }
-
-            best.edge_source = u;
-            best.edge_target = v;
-            best.t = proj.t;
-            best.snapped_coord = proj.projected;
-            best.edge_weight = edge_weight;
-            best.dist_to_source = proj.t * edge_weight;
-            best.dist_to_target = (1.0 - proj.t) * edge_weight;
-            best.snap_distance_m = proj.distance_m;
-            best.is_exact_node = (proj.t < EXACT_NODE_THRESHOLD ||
-                                   proj.t > (1.0 - EXACT_NODE_THRESHOLD));
-        }
-    }
-
+    const auto [u, v, edge] = found->edge;
+    const auto proj =
+        project_to_segment(point, *graph_.node_coordinate(u), *graph_.node_coordinate(v));
+    const Weight edge_weight = graph_.raw_weights()[edge];
+    best.edge_source = u;
+    best.edge_target = v;
+    best.t = proj.t;
+    best.snapped_coord = proj.projected;
+    best.edge_weight = edge_weight;
+    best.dist_to_source = proj.t * edge_weight;
+    best.dist_to_target = (1.0 - proj.t) * edge_weight;
+    best.snap_distance_m = proj.distance_m;
+    best.is_exact_node =
+        proj.t < EXACT_NODE_THRESHOLD || proj.t > 1.0 - EXACT_NODE_THRESHOLD;
     return best;
 }
 
