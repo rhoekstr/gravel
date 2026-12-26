@@ -81,6 +81,43 @@ using namespace gravel;
 
 namespace {
 
+// A file or folder path from Python: text, or anything with __fspath__ such as pathlib.Path.
+struct FilePath {
+    std::string value;
+    operator const std::string&() const { return value; }
+};
+
+}  // namespace
+
+namespace pybind11::detail {
+template <>
+struct type_caster<FilePath> {
+    PYBIND11_TYPE_CASTER(FilePath, const_name("str | os.PathLike"));
+
+    bool load(handle src, bool convert) {
+        object path = reinterpret_steal<object>(PyOS_FSPath(src.ptr()));
+        if (!path) {  // not a path: let pybind11 raise its usual TypeError
+            PyErr_Clear();
+            return false;
+        }
+        make_caster<std::string> text;
+        if (!text.load(path, convert)) return false;
+        value.value = cast_op<std::string&&>(std::move(text));
+        return true;
+    }
+};
+}  // namespace pybind11::detail
+
+namespace {
+
+// A text setting that holds a path: set it with text or a Path, read it back as text.
+template <typename Class, typename Config>
+void def_path(Class& cls, const char* name, std::string Config::*member) {
+    cls.def_property(
+        name, [member](const Config& c) { return c.*member; },
+        [member](Config& c, const FilePath& path) { c.*member = path.value; });
+}
+
 // Elevated-road flags from Python: None = not given. An empty array is an error, not "none", since
 // it usually comes from an EdgeGeometry that was built without elevated_edges.
 std::vector<uint8_t> elevated_flags(
@@ -157,13 +194,13 @@ PYBIND11_MODULE(_gravel, m) {
         }), py::arg("offsets"), py::arg("targets"), py::arg("weights"),
            "Create graph from CSR arrays (offsets, targets, weights)")
 
-        .def_static("from_csv", [](const std::string& path,
+        .def_static("from_csv", [](const FilePath& path,
                                     const std::string& source_col,
                                     const std::string& target_col,
                                     const std::string& weight_col,
                                     bool bidirectional) -> std::shared_ptr<ArrayGraph> {
             CSVConfig cfg;
-            cfg.path = path;
+            cfg.path = path.value;
             cfg.source_col = source_col;
             cfg.target_col = target_col;
             cfg.weight_col = weight_col;
@@ -231,11 +268,11 @@ PYBIND11_MODULE(_gravel, m) {
            "Build a graph from COO arrays (sources, targets, weights) plus an optional "
            "(N, 2) [lat, lon] coordinate array. The inverse of to_coo().")
 
-        .def_static("load", [](const std::string& path) -> std::shared_ptr<ArrayGraph> {
+        .def_static("load", [](const FilePath& path) -> std::shared_ptr<ArrayGraph> {
             return load_graph(path);
         }, py::arg("path"))
 
-        .def("save", [](const ArrayGraph& g, const std::string& path) {
+        .def("save", [](const ArrayGraph& g, const FilePath& path) {
             save_graph(g, path);
         }, py::arg("path"))
 
@@ -289,10 +326,10 @@ PYBIND11_MODULE(_gravel, m) {
     // ContractionResult (exposed as "CH")
     py::class_<ContractionResult>(m, "CH")
         .def_readonly("num_nodes", &ContractionResult::num_nodes)
-        .def("save", [](const ContractionResult& ch, const std::string& path) {
+        .def("save", [](const ContractionResult& ch, const FilePath& path) {
             save_ch(ch, path);
         }, py::arg("path"))
-        .def_static("load", [](const std::string& path) {
+        .def_static("load", [](const FilePath& path) {
             return load_ch(path);
         }, py::arg("path"))
         .def("__repr__", [](const ContractionResult& ch) {
@@ -928,12 +965,17 @@ PYBIND11_MODULE(_gravel, m) {
     m.def("elevation_from_array", &elevation_from_array, py::arg("elevations"),
           "Create ElevationData from a vector of per-node elevations");
 
-    m.def("load_srtm_elevation", &load_srtm_elevation,
+    m.def("load_srtm_elevation", [](const ArrayGraph& graph, const FilePath& srtm_dir) {
+              return load_srtm_elevation(graph, srtm_dir);
+          },
           py::arg("graph"), py::arg("srtm_dir"),
           "Load SRTM HGT elevation data for graph nodes");
 
-    m.def("save_elevation", &save_elevation, py::arg("elevation"), py::arg("path"));
-    m.def("load_elevation", &load_elevation, py::arg("path"));
+    m.def("save_elevation", [](const ElevationData& elevation, const FilePath& path) {
+              save_elevation(elevation, path);
+          }, py::arg("elevation"), py::arg("path"));
+    m.def("load_elevation", [](const FilePath& path) { return load_elevation(path); },
+          py::arg("path"));
 
     py::enum_<ClosureRiskTier>(m, "ClosureRiskTier")
         .value("LOW", ClosureRiskTier::LOW)
@@ -1536,7 +1578,9 @@ PYBIND11_MODULE(_gravel, m) {
           py::arg("graph"), py::arg("regions"), py::arg("config") = AssignmentConfig{},
           "Assign graph nodes to geographic boundary regions");
 
-    m.def("load_regions_geojson", &load_regions_geojson,
+    m.def("load_regions_geojson", [](const FilePath& path, const GeoJSONLoadConfig& config) {
+              return load_regions_geojson(path, config);
+          },
           py::arg("geojson_path"), py::arg("config") = GeoJSONLoadConfig{},
           "Load boundary regions from a GeoJSON file");
 
@@ -1546,15 +1590,20 @@ PYBIND11_MODULE(_gravel, m) {
 
     // --- TIGER loaders ---
 
-    m.def("load_tiger_counties", &load_tiger_counties, py::arg("geojson_path"),
+    m.def("load_tiger_counties",
+          [](const FilePath& path) { return load_tiger_counties(path); }, py::arg("geojson_path"),
           "Load TIGER county boundaries (GEOID/NAMELSAD)");
-    m.def("load_tiger_states", &load_tiger_states, py::arg("geojson_path"),
+    m.def("load_tiger_states",
+          [](const FilePath& path) { return load_tiger_states(path); }, py::arg("geojson_path"),
           "Load TIGER state boundaries (STATEFP/NAME)");
-    m.def("load_tiger_cbsas", &load_tiger_cbsas, py::arg("geojson_path"),
+    m.def("load_tiger_cbsas",
+          [](const FilePath& path) { return load_tiger_cbsas(path); }, py::arg("geojson_path"),
           "Load TIGER CBSA boundaries (CBSAFP/NAME)");
-    m.def("load_tiger_places", &load_tiger_places, py::arg("geojson_path"),
+    m.def("load_tiger_places",
+          [](const FilePath& path) { return load_tiger_places(path); }, py::arg("geojson_path"),
           "Load TIGER place boundaries (GEOID/NAMELSAD)");
-    m.def("load_tiger_urban_areas", &load_tiger_urban_areas, py::arg("geojson_path"),
+    m.def("load_tiger_urban_areas",
+          [](const FilePath& path) { return load_tiger_urban_areas(path); }, py::arg("geojson_path"),
           "Load TIGER urban area boundaries (UACE10/NAME10)");
 
     // --- Border Edges ---
@@ -1635,17 +1684,17 @@ PYBIND11_MODULE(_gravel, m) {
     py::class_<SpeedProfile>(m, "SpeedProfile")
         .def_static("car", &SpeedProfile::car);
 
-    py::class_<OSMConfig>(m, "OSMConfig")
-        .def(py::init<>())
-        .def_readwrite("pbf_path", &OSMConfig::pbf_path)
+    py::class_<OSMConfig> osm_cfg(m, "OSMConfig");
+    def_path(osm_cfg, "pbf_path", &OSMConfig::pbf_path);
+    osm_cfg.def(py::init<>())
         .def_readwrite("speed_profile", &OSMConfig::speed_profile)
         .def_readwrite("bidirectional", &OSMConfig::bidirectional);
 
-    m.def("load_osm_graph", [](const std::string& pbf_path,
+    m.def("load_osm_graph", [](const FilePath& pbf_path,
                                 const std::unordered_map<std::string, double>& speed_profile)
               -> std::shared_ptr<ArrayGraph> {
         OSMConfig cfg;
-        cfg.pbf_path = pbf_path;
+        cfg.pbf_path = pbf_path.value;
         cfg.speed_profile = speed_profile;
         return std::shared_ptr<ArrayGraph>(load_osm_graph(cfg).release());
     }, py::arg("pbf_path"), py::arg("speed_profile"),
@@ -1677,11 +1726,11 @@ PYBIND11_MODULE(_gravel, m) {
             return s + "])";
         });
 
-    m.def("load_osm_graph_with_metadata", [](const std::string& pbf_path,
+    m.def("load_osm_graph_with_metadata", [](const FilePath& pbf_path,
                 const std::unordered_map<std::string, double>& speed_profile,
                 bool bidirectional) -> py::tuple {
         OSMConfig cfg;
-        cfg.pbf_path = pbf_path;
+        cfg.pbf_path = pbf_path.value;
         cfg.speed_profile = speed_profile;
         cfg.bidirectional = bidirectional;
         // Release the GIL only for the heavy C++ load; re-acquire before building the
@@ -1734,19 +1783,34 @@ PYBIND11_MODULE(_gravel, m) {
     }, py::arg("result"), py::arg("center"),
        "Serialize a LocationFragilityResult to a GeoJSON FeatureCollection (string).");
 
-    m.def("write_fragility_jsonl", &write_fragility_jsonl,
+    m.def("write_fragility_jsonl",
+          [](const std::vector<FragilityResult>& results,
+             const std::vector<std::pair<NodeID, NodeID>>& od_pairs, const FilePath& path) {
+              write_fragility_jsonl(results, od_pairs, path);
+          },
           py::arg("results"), py::arg("od_pairs"), py::arg("path"),
           "Write batch fragility results to JSON Lines (.jsonl). Always available (no Arrow).");
 
 #ifdef GRAVEL_HAS_ARROW
     m.attr("HAS_ARROW") = true;
-    m.def("write_fragility_parquet", &write_fragility_parquet,
+    m.def("write_fragility_parquet",
+          [](const std::vector<FragilityResult>& results,
+             const std::vector<std::pair<NodeID, NodeID>>& od_pairs, const FilePath& path) {
+              write_fragility_parquet(results, od_pairs, path);
+          },
           py::arg("results"), py::arg("od_pairs"), py::arg("path"),
           "Write batch fragility results to Parquet (requires Arrow-enabled build).");
-    m.def("write_county_fragility_parquet", &write_county_fragility_parquet,
+    m.def("write_county_fragility_parquet",
+          [](const std::vector<CountyFragilityResult>& results,
+             const std::vector<std::string>& labels, const FilePath& path) {
+              write_county_fragility_parquet(results, labels, path);
+          },
           py::arg("results"), py::arg("labels"), py::arg("path"),
           "Write county fragility results to Parquet (requires Arrow-enabled build).");
-    m.def("write_betweenness_parquet", &write_betweenness_parquet,
+    m.def("write_betweenness_parquet",
+          [](const BetweennessResult& result, const ArrayGraph& graph, const FilePath& path) {
+              write_betweenness_parquet(result, graph, path);
+          },
           py::arg("result"), py::arg("graph"), py::arg("path"),
           "Write edge betweenness scores to Parquet (requires Arrow-enabled build).");
 #else
@@ -1775,11 +1839,14 @@ PYBIND11_MODULE(_gravel, m) {
 
     // --- Region serialization ---
 
-    m.def("save_region_assignment", &save_region_assignment,
+    m.def("save_region_assignment", [](const RegionAssignment& assignment, const FilePath& path) {
+              save_region_assignment(assignment, path);
+          },
           py::arg("assignment"), py::arg("path"),
           "Save a RegionAssignment to a binary file");
 
-    m.def("load_region_assignment", &load_region_assignment,
+    m.def("load_region_assignment",
+          [](const FilePath& path) { return load_region_assignment(path); },
           py::arg("path"),
           "Load a RegionAssignment from a binary file");
 
@@ -1931,11 +1998,11 @@ PYBIND11_MODULE(_gravel, m) {
         .value("CLIQUE", ItdkLinkExpansion::CLIQUE)
         .value("STAR", ItdkLinkExpansion::STAR);
 
-    py::class_<ItdkConfig>(m, "ItdkConfig")
-        .def(py::init<>())
-        .def_readwrite("nodes_path", &ItdkConfig::nodes_path)
-        .def_readwrite("links_path", &ItdkConfig::links_path)
-        .def_readwrite("nodes_geo_path", &ItdkConfig::nodes_geo_path)
+    py::class_<ItdkConfig> itdk_cfg(m, "ItdkConfig");
+    def_path(itdk_cfg, "nodes_path", &ItdkConfig::nodes_path);
+    def_path(itdk_cfg, "links_path", &ItdkConfig::links_path);
+    def_path(itdk_cfg, "nodes_geo_path", &ItdkConfig::nodes_geo_path);
+    itdk_cfg.def(py::init<>())
         .def_readwrite("expansion", &ItdkConfig::expansion)
         .def_readwrite("drop_placeholder_nodes", &ItdkConfig::drop_placeholder_nodes);
 
@@ -1949,9 +2016,9 @@ PYBIND11_MODULE(_gravel, m) {
         .def_readwrite("lift", &GtfsCapacityModel::lift)
         .def_readwrite("other", &GtfsCapacityModel::other);
 
-    py::class_<GtfsConfig>(m, "GtfsConfig")
-        .def(py::init<>())
-        .def_readwrite("dir", &GtfsConfig::dir)
+    py::class_<GtfsConfig> gtfs_cfg(m, "GtfsConfig");
+    def_path(gtfs_cfg, "dir", &GtfsConfig::dir);
+    gtfs_cfg.def(py::init<>())
         .def_readwrite("capacity_model", &GtfsConfig::capacity_model)
         .def_readwrite("window_hours", &GtfsConfig::window_hours);
 
@@ -1959,16 +2026,16 @@ PYBIND11_MODULE(_gravel, m) {
         return py::make_tuple(std::shared_ptr<ArrayGraph>(std::move(ng.graph)), ng.capacity);
     };
 
-    m.def("load_gridsfm_network", [net_result](const std::string& path) {
+    m.def("load_gridsfm_network", [net_result](const FilePath& path) {
         return net_result(load_gridsfm_network(path));
     }, py::arg("model_json_path"), "Load a GridSFM power-grid model JSON -> (Graph, capacity in MVA).");
 
-    m.def("load_opfdata_graph", [net_result](const std::string& path) {
+    m.def("load_opfdata_graph", [net_result](const FilePath& path) {
         return net_result(load_opfdata_graph(path));
     }, py::arg("json_path"), "Load an OPFData example JSON -> (Graph, capacity in MVA).");
 
     m.def("load_openflights_network",
-          [net_result](const std::string& airports, const std::string& routes,
+          [net_result](const FilePath& airports, const FilePath& routes,
                        bool collapse_parallel, bool drop_codeshare) {
               return net_result(load_openflights_network(airports, routes, collapse_parallel,
                                                          drop_codeshare));
@@ -1978,7 +2045,7 @@ PYBIND11_MODULE(_gravel, m) {
           "Load OpenFlights airports.dat + routes.dat -> (Graph, empty capacity).");
 
     m.def("load_openflights_network_ex",
-          [](const std::string& airports, const std::string& routes,
+          [](const FilePath& airports, const FilePath& routes,
              bool collapse_parallel, bool drop_codeshare) {
               std::vector<std::string> node_iata;
               NetworkGraph ng = load_openflights_network(airports, routes, collapse_parallel,

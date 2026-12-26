@@ -3585,6 +3585,8 @@ metadata, GeoJSON/JSONL export, and adapters to the geo-Python ecosystem. These 
 build or clean networks in NetworkX, hand the heavy loops to Gravel's C++ core, and
 visualize results through GeoPandas (Folium, kepler.gl, matplotlib).
 
+Anywhere Gravel takes a file or folder path, you can pass text or a `pathlib.Path`.
+
 ### 31.1 Graph accessors (coordinates, COO)
 
 New methods on the Python `Graph` (all return NumPy arrays):

@@ -1,6 +1,6 @@
 # Gravel — Product Requirements Document
 
-**Reflects Gravel 5.0.0.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-25
+**Reflects Gravel 5.0.1.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-26
 
 ## Executive Summary
 
@@ -10,7 +10,7 @@ replacement-path fragility analysis to produce composite isolation scores for ge
 supporting disaster-preparedness research, infrastructure planning, and transportation-equity
 analysis.
 
-Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **5.0.0**, Apache-2.0.
+Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **5.0.1**, Apache-2.0.
 (conda-forge is not a current channel; the feedstock is out of date — install via pip.) It is
 deliberately **dual-purpose**:
 
@@ -62,7 +62,7 @@ counties, states, and regions.
 5. **Directional analysis** — reveal asymmetric vulnerability (e.g., a coastal town's evacuation
    routes north are fine but east is fragile)
 
-## What Gravel Computes Today (current capability, 5.0.0)
+## What Gravel Computes Today (current capability, 5.0.1)
 
 Gravel's **core fragility is topological**: it removes edges and recomputes shortest-paths /
 isolation, with no traffic-assignment flow, congestion, or user-equilibrium model — edge `Weight` is
