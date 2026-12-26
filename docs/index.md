@@ -8,6 +8,7 @@
 
 installation
 quickstart
+ACCESS_GUIDE
 ```
 
 ```{toctree}

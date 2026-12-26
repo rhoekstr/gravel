@@ -363,13 +363,12 @@ class Facilities:
         Counts records more than five years old, which are the likeliest to be out of date.
         """
         five_years_ago = _pandas().Timestamp.now() - _pandas().DateOffset(years=5)
-        lines = [f"{len(self):,} listed facilities"]
+        lines = [f"{len(self):,} listed {'facility' if len(self) == 1 else 'facilities'}"]
         for (service, source), rows in self.table.groupby(["service", "source"], sort=True):
-            lines.append(
-                f"  {service}: {len(rows):,} from {source}, last updated "
-                f"{rows['date'].min().date()} to {rows['date'].max().date()} "
-                f"(median {rows['date'].median().date()})"
-            )
+            oldest, newest = rows["date"].min().date(), rows["date"].max().date()
+            lines.append(f"  {service}: {len(rows):,} from {source}, last updated {oldest}")
+            if newest != oldest:
+                lines[-1] += f" to {newest} (median {rows['date'].median().date()})"
             old = int((rows["date"] < five_years_ago).sum())
             if old:
                 lines[-1] += f"; {old:,} over five years old"

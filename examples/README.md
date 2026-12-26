@@ -45,6 +45,22 @@ python python/03_county_analysis.py county.osm.pbf counties.geojson
 | [09_power_grid_multihazard.py](python/09_power_grid_multihazard.py) | Power-grid fragility over FEMA hazard risk | `[datasets]`, network |
 | [10_flow_calibration_chicago.py](python/10_flow_calibration_chicago.py) | Traffic rerouting around a real closure, and what it can't show | network |
 
+### Access to services
+
+Who can still reach a hospital or fire station when roads fail. Start with the
+[access guide](https://github.com/rhoekstr/gravel/blob/main/docs/ACCESS_GUIDE.md).
+
+| Example | What it shows | Needs |
+|---------|---------------|-------|
+| [11_access_by_hand.py](python/11_access_by_hand.py) | The measures on ten roads you can check on paper, with your own list | `[datasets]` |
+| [12_hospital_access_flood.py](python/12_hospital_access_flood.py) | Who loses the hospital in a flood, with bridges open and closed | `[viz]`, network, an OSM extract |
+| [13_fire_response_slowdown.py](python/13_fire_response_slowdown.py) | How late the fire engine is in snow and in a flood | same |
+| [14_one_hospital_closes.py](python/14_one_hospital_closes.py) | What happens if each hospital closes | same |
+| [15_shrinking_access.py](python/15_shrinking_access.py) | An animated map of access shrinking as a flood gets worse | same |
+
+Examples 12 to 15 share one road map. [`western_nc.py`](python/western_nc.py) has the commands that make it. Each takes one to
+three minutes.
+
 Install extras with, for example, `pip install "gravel-fragility[viz]"`.
 
 ## C++ Examples
