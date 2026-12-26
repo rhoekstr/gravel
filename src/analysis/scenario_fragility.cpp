@@ -159,6 +159,93 @@ private:
     std::vector<Box> boxes_;
 };
 
+// The edges near a box, from a grid over the map. Each edge is filed under every cell its box meets.
+class EdgeGrid {
+public:
+    EdgeGrid(const EdgeLines& lines, uint32_t edges)
+        : side_(std::clamp<std::size_t>(
+              static_cast<std::size_t>(std::sqrt(static_cast<double>(edges) / 4.0)), 1, 4096)) {
+        for (uint32_t e = 0; e < edges; ++e) {
+            const Box& b = lines.box(e);
+            if (!is_finite(b)) continue;
+            extent_.add({b.min_lat, b.min_lon});
+            extent_.add({b.max_lat, b.max_lon});
+        }
+        lat_scale_ = scale(extent_.min_lat, extent_.max_lat);
+        lon_scale_ = scale(extent_.min_lon, extent_.max_lon);
+
+        const auto filed = [&](const Box& b) {
+            return is_finite(b) && cells(b).count() <= kMaxCells;
+        };
+        offsets_.assign(side_ * side_ + 1, 0);
+        for (uint32_t e = 0; e < edges; ++e) {
+            const Box& b = lines.box(e);
+            if (filed(b)) {
+                visit(cells(b), [&](std::size_t c) { ++offsets_[c + 1]; });
+            } else {
+                everywhere_.push_back(e);
+            }
+        }
+        for (std::size_t c = 0; c < side_ * side_; ++c) offsets_[c + 1] += offsets_[c];
+        edges_.resize(offsets_.back());
+        std::vector<std::size_t> next(offsets_.begin(), offsets_.end() - 1);
+        for (uint32_t e = 0; e < edges; ++e) {
+            const Box& b = lines.box(e);
+            if (filed(b)) visit(cells(b), [&](std::size_t c) { edges_[next[c]++] = e; });
+        }
+    }
+
+    // Calls `f` with every edge whose box overlaps `box`, and some others. Repeats are possible.
+    template <class F>
+    void near(const Box& box, F&& f) const {
+        for (uint32_t e : everywhere_) f(e);
+        if (!box.overlaps(extent_)) return;
+        visit(cells(box), [&](std::size_t c) {
+            for (std::size_t i = offsets_[c]; i < offsets_[c + 1]; ++i) f(edges_[i]);
+        });
+    }
+
+private:
+    static constexpr std::size_t kMaxCells = 64;  // longer edges are offered for every box
+
+    struct Cells {
+        std::size_t lat0, lat1, lon0, lon1;  // inclusive
+        std::size_t count() const { return (lat1 - lat0 + 1) * (lon1 - lon0 + 1); }
+    };
+
+    std::size_t side_;  // cells along each axis
+    Box extent_;
+    double lat_scale_ = 0.0, lon_scale_ = 0.0;
+    std::vector<std::size_t> offsets_;
+    std::vector<uint32_t> edges_, everywhere_;
+
+    static bool is_finite(const Box& b) {
+        return std::isfinite(b.min_lat) && std::isfinite(b.max_lat) && std::isfinite(b.min_lon) &&
+               std::isfinite(b.max_lon);
+    }
+    double scale(double lo, double hi) const {
+        return hi > lo ? static_cast<double>(side_) / (hi - lo) : 0.0;
+    }
+    // Monotone in x, so two boxes that overlap always share a cell.
+    std::size_t cell(double x, double origin, double scale) const {
+        const double k = std::floor((x - origin) * scale);
+        if (!(k > 0.0)) return 0;  // also catches NaN
+        return k >= static_cast<double>(side_) ? side_ - 1 : static_cast<std::size_t>(k);
+    }
+    Cells cells(const Box& b) const {
+        return {cell(b.min_lat, extent_.min_lat, lat_scale_),
+                cell(b.max_lat, extent_.min_lat, lat_scale_),
+                cell(b.min_lon, extent_.min_lon, lon_scale_),
+                cell(b.max_lon, extent_.min_lon, lon_scale_)};
+    }
+    template <class F>
+    void visit(const Cells& c, F&& f) const {
+        for (std::size_t i = c.lat0; i <= c.lat1; ++i) {
+            for (std::size_t j = c.lon0; j <= c.lon1; ++j) f(i * side_ + j);
+        }
+    }
+};
+
 // Which parts of each edge a hazard can reach: everything except the parts flagged as elevated.
 class Ground {
 public:
@@ -325,63 +412,60 @@ std::vector<double> hazard_edge_probabilities(
     HazardRule rule,
     const EdgeGeometry* geometry,
     std::span<const uint8_t> elevated) {
-    const uint32_t n = graph.node_count();
     const auto& offsets = graph.raw_offsets();
     const auto& targets = graph.raw_targets();
-    const uint32_t m = static_cast<uint32_t>(targets.size());
+    const auto m = static_cast<uint32_t>(targets.size());
     std::vector<double> probs(m, baseline);
     const Ground ground(graph, geometry, elevated);
 
     if (rule == HazardRule::INTERSECTS) {
         const EdgeLines lines(graph, geometry);
+        const EdgeGrid grid(lines, m);
         for (const auto& [polygon, prob] : zones) {
             const RingIndex ring(polygon.vertices);
-            for (uint32_t e = 0; e < m; ++e) {
+            grid.near(ring.box(), [&, prob = prob](uint32_t e) {
                 if (prob > probs[e] && ring.box().overlaps(lines.box(e)) &&
                     ground.touches(ring, e, lines.line(e))) {
                     probs[e] = prob;
                 }
-            }
+            });
         }
         return probs;
     }
 
     // Per-edge source (implicit from the CSR offset array).
+    const uint32_t n = graph.node_count();
     std::vector<uint32_t> src(m);
     for (uint32_t u = 0; u < n; ++u) {
         for (uint32_t e = offsets[u]; e < offsets[u + 1]; ++e) src[e] = u;
     }
 
-    std::vector<char> tested(n, 0);
+    // Only the ends of an edge matter here, so its shape is left out.
+    const EdgeLines lines(graph, nullptr);
+    const EdgeGrid grid(lines, m);
+    std::vector<std::size_t> tested(n, 0);  // the last zone each node was tested against, from 1
     std::vector<char> inside(n, 0);
-    for (const auto& [polygon, prob] : zones) {
-        if (polygon.vertices.empty()) continue;
-        double min_lat = std::numeric_limits<double>::infinity();
-        double max_lat = -std::numeric_limits<double>::infinity();
-        double min_lon = std::numeric_limits<double>::infinity();
-        double max_lon = -std::numeric_limits<double>::infinity();
-        for (const Coord& v : polygon.vertices) {
-            min_lat = std::min(min_lat, v.lat);
-            max_lat = std::max(max_lat, v.lat);
-            min_lon = std::min(min_lon, v.lon);
-            max_lon = std::max(max_lon, v.lon);
-        }
-        std::fill(tested.begin(), tested.end(), 0);
-        auto node_inside = [&](uint32_t node) -> bool {
-            if (tested[node]) return inside[node] != 0;
-            tested[node] = 1;
-            auto c = graph.node_coordinate(node);
-            bool r = c && c->lat >= min_lat && c->lat <= max_lat && c->lon >= min_lon &&
-                     c->lon <= max_lon && point_in_polygon(*c, polygon.vertices);
-            inside[node] = r ? 1 : 0;
-            return r;
+    for (std::size_t z = 0; z < zones.size(); ++z) {
+        const std::vector<Coord>& ring = zones[z].first.vertices;
+        const double prob = zones[z].second;
+        Box box;
+        for (const Coord& v : ring) box.add(v);
+        const auto node_inside = [&](uint32_t node) -> bool {
+            if (tested[node] != z + 1) {
+                tested[node] = z + 1;
+                const auto c = graph.node_coordinate(node);
+                Box at;
+                if (c) at.add(*c);
+                inside[node] = at.overlaps(box) && point_in_polygon(*c, ring);
+            }
+            return inside[node] != 0;
         };
-        for (uint32_t e = 0; e < m; ++e) {
+        grid.near(box, [&](uint32_t e) {
             if (prob > probs[e] && !ground.spared(e) && node_inside(src[e]) &&
                 node_inside(targets[e])) {
                 probs[e] = prob;
             }
-        }
+        });
     }
     return probs;
 }
