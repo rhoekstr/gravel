@@ -193,6 +193,22 @@ def test_elevated_edges_stay_at_baseline():
         hazard_edge_probabilities(g, zones, elevated=plain.elevated)
 
 
+def test_hazard_inputs_that_cannot_work_are_refused():
+    g, strip = _crossing_case()
+    zone = _polygon(strip)
+    for kw in ({}, {"baseline": -0.1}):
+        with pytest.raises(ValueError, match="between 0 and 1"):
+            hazard_edge_probabilities(g, [(zone, 0.5 if kw else 30.0)], **kw)
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        hazard_edge_probabilities(g, [(zone, float("nan"))])
+    with pytest.raises(ValueError, match="True/False"):  # how a CSV spells it
+        hazard_edge_probabilities(g, [(zone, 0.5)], elevated=np.array(["False", "False"]))
+    source, target, weight = g.to_coo()
+    bare = gravel.Graph.from_coo(g.node_count, source, target, weight)
+    with pytest.raises(ValueError, match="no node coordinates"):
+        hazard_edge_probabilities(bare, [(zone, 0.5)])
+
+
 def test_configs_take_elevated_flags():
     for cfg, name in ((gravel.SimplificationConfig(), "elevated_edges"),
                       (gravel.ScenarioConfig(), "elevated")):
