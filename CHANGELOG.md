@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **`FailureSampler`** draws which roads fail in one run, using the same rules and random numbers as `stochastic_fragility`,
+  so your own analysis can run on the same failures.
+
 ## [4.1.0] — 2026-12-25
 
 Nothing changes unless you use the new options.

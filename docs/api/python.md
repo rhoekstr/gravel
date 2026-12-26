@@ -217,6 +217,8 @@ Three flags say what a build includes. `gravel.HAS_OSM` and `gravel.HAS_OPENMP` 
 .. autoclass:: StochasticFragilityResult
     :members:
 .. autofunction:: stochastic_fragility
+.. autoclass:: FailureSampler
+    :members:
 ```
 
 ### Progressive removal
