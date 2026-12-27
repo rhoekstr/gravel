@@ -22,6 +22,7 @@ extensions = [
     "myst_parser",                # Markdown support
     "sphinx_copybutton",          # Copy button on code blocks
     "sphinxext.opengraph",        # Page descriptions and share previews
+    "sphinx_sitemap",             # sitemap.xml
 ]
 
 # Myst configuration
@@ -63,6 +64,7 @@ html_theme = "sphinx_rtd_theme"
 html_title = "Gravel documentation"
 html_baseurl = "https://rhoekstr.github.io/gravel/"  # canonical links
 html_static_path = ["_static"]
+html_copy_source = False  # raw copies of the pages compete with them in search results
 html_favicon = "_static/favicon.svg"
 
 html_theme_options = {
@@ -75,6 +77,21 @@ html_theme_options = {
 # ============================================================
 # Search and share previews
 # ============================================================
+not_content = ["search.html", "genindex.html", "py-modindex.html"]
+sitemap_url_scheme = "{link}"
+sitemap_excludes = [*not_content, "_modules/*"]
+
+
+def setup(app):
+    """Keep the search and index pages out of search engines."""
+
+    def add_noindex(app, pagename, templatename, context, doctree):
+        if f"{pagename}.html" in not_content:
+            context["metatags"] = context.get("metatags", "") + '<meta name="robots" content="noindex" />'
+
+    app.connect("html-page-context", add_noindex)
+
+
 ogp_site_url = html_baseurl
 ogp_site_name = html_title
 ogp_image = "_static/preview.jpg"
