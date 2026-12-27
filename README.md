@@ -2,6 +2,8 @@
 
 **Fast road network fragility analysis at scale.**
 
+**[Documentation](https://rhoekstr.github.io/gravel/)** · **[Project page](https://awrylabs.com/gravel.html)**, with maps and a flood demo
+
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![C++20](https://img.shields.io/badge/C++-20-orange.svg)](https://en.cppreference.com/w/cpp/20)
@@ -163,7 +165,7 @@ std::cout << "Isolation risk: " << result.isolation_risk << "\n";
 ```
 
 In a CMake project, `add_subdirectory(gravel)` and link the `gravel` target, or one of the smaller libraries below. See
-[`examples/cpp`](examples/cpp/CMakeLists.txt).
+[`examples/cpp`](https://github.com/rhoekstr/gravel/blob/main/examples/cpp/CMakeLists.txt).
 
 ## Key Features
 
@@ -195,7 +197,7 @@ Seven independent libraries with a strict dependency DAG — link only what you 
 - **Visualization** — real per-edge road geometry plus static (`plot_fragility`), interactive (`interactive_map`), and animated (`animate_failure`, self-contained deck.gl HTML) maps via `gravel-fragility[viz]`
 - **Dataset onboarding** — a unified `gravel.datasets` layer: a queryable catalog (`list()`/`info()`/`summary()`) plus per-dataset submodules with a consistent interface — `osm` and `tiger` loaders, and `nfhl`/`shakemap`/`usdm`/`nri` hazard overlays whose `fetch(...)` returns `(GeoDataFrame, Provenance)` and whose `edge_probabilities(...)` feeds `stochastic_fragility`. Hazard fetchers need the `gravel[datasets]` extra (geopandas + shapely + pyproj)
 - **Network substrates** — five non-road infrastructure networks in `gravel.datasets`, each `load(...)` returning `(Graph, capacity)`: `gridsfm` and `opfdata` (power grids, capacity in MVA), `caida` (internet router topology), `openflights` (air routes), and `gtfs` (transit, persons/hour capacity), plus the `t100` BTS seat-capacity overlay for air graphs. Fragility analyses run on these graphs and their per-edge capacity, and the topological cascade on the graph structure, exactly like a road graph. The catalog now spans 12 datasets; loaders need only numpy
-- **Flow layer (experimental)** — `gravel.flow`, a demand-driven traffic-assignment layer *on top of* the topological core: stochastic User Equilibrium (BPR congestion + logit route choice), `flow_fragility` for the region-wide delay cost of a failure (ΔTSTT + stranded demand), and a θ-calibration harness against real closure-induced slowdowns. The solver is exact (Sioux Falls) and recovers a known θ synthetically, but **real θ does not identify at corridor scale** — it ships experimental, with the gap and the regional-ODME path documented in [`docs/FLOW_LAYER.md`](docs/FLOW_LAYER.md). The `gravel.datasets.chicago_traffic` adapter and example 10 walk the real-data study.
+- **Flow layer (experimental)** — `gravel.flow`, a demand-driven traffic-assignment layer *on top of* the topological core: stochastic User Equilibrium (BPR congestion + logit route choice), `flow_fragility` for the region-wide delay cost of a failure (ΔTSTT + stranded demand), and a θ-calibration harness against real closure-induced slowdowns. The solver is exact (Sioux Falls) and recovers a known θ synthetically, but **real θ does not identify at corridor scale** — it ships experimental, with the gap and the regional-ODME path documented in [`docs/FLOW_LAYER.md`](https://github.com/rhoekstr/gravel/blob/main/docs/FLOW_LAYER.md). The `gravel.datasets.chicago_traffic` adapter and example 10 walk the real-data study.
 
 ### Performance
 
@@ -222,11 +224,11 @@ At-scale benchmarks:
 
 ## Documentation
 
-- **[HIGHLIGHTS.md](HIGHLIGHTS.md)** — what each big release brought; every change is in the [changelog](CHANGELOG.md)
-- **[REFERENCE.md](REFERENCE.md)** — complete API reference (all functions, all types)
-- **[docs/PRD.md](docs/PRD.md)** — product requirements and architecture
-- **[Documentation site](https://rhoekstr.github.io/gravel/)** — guides and the Python API (source in [docs/](docs/))
-- **[examples/](examples/)** — Python notebooks and C++ sample programs
+- **[HIGHLIGHTS.md](https://github.com/rhoekstr/gravel/blob/main/HIGHLIGHTS.md)** — what each big release brought; every change is in the [changelog](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md)
+- **[REFERENCE.md](https://github.com/rhoekstr/gravel/blob/main/REFERENCE.md)** — complete API reference (all functions, all types)
+- **[docs/PRD.md](https://github.com/rhoekstr/gravel/blob/main/docs/PRD.md)** — product requirements and architecture
+- **[Documentation site](https://rhoekstr.github.io/gravel/)** — guides and the Python API (source in [docs/](https://github.com/rhoekstr/gravel/tree/main/docs))
+- **[examples/](https://github.com/rhoekstr/gravel/tree/main/examples)** — Python and C++ sample programs
 
 ## Example: National US County Analysis
 
@@ -278,11 +280,11 @@ The Great Plains grid-states score lowest — flat land with rectangular road ne
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports and feature requests welcome via GitHub Issues.
+See [CONTRIBUTING.md](https://github.com/rhoekstr/gravel/blob/main/CONTRIBUTING.md). Bug reports and feature requests welcome via GitHub Issues.
 
 ## License
 
-Apache 2.0 — see [LICENSE](LICENSE). Free for commercial and research use.
+Apache 2.0 — see [LICENSE](https://github.com/rhoekstr/gravel/blob/main/LICENSE). Free for commercial and research use.
 
 ## Citation
 
