@@ -21,6 +21,7 @@ extensions = [
     "sphinx_autodoc_typehints",
     "myst_parser",                # Markdown support
     "sphinx_copybutton",          # Copy button on code blocks
+    "sphinxext.opengraph",        # Page descriptions and share previews
 ]
 
 # Myst configuration
@@ -59,7 +60,10 @@ autodoc_typehints = "description"
 # HTML output
 # ============================================================
 html_theme = "sphinx_rtd_theme"
-html_title = "Gravel Documentation"
+html_title = "Gravel documentation"
+html_baseurl = "https://rhoekstr.github.io/gravel/"  # canonical links
+html_static_path = ["_static"]
+html_favicon = "_static/favicon.svg"
 
 html_theme_options = {
     "collapse_navigation": False,
@@ -67,6 +71,23 @@ html_theme_options = {
     "navigation_depth": 4,
     "style_external_links": True,
 }
+
+# ============================================================
+# Search and share previews
+# ============================================================
+ogp_site_url = html_baseurl
+ogp_site_name = html_title
+ogp_image = "_static/preview.jpg"
+ogp_image_alt = (
+    "A green highway sign asks “When the roads close, who gets cut off?” above a map "
+    "of western North Carolina showing which places lose their route to a hospital. "
+    "Roads © OpenStreetMap contributors."
+)
+ogp_custom_meta_tags = [
+    '<meta property="og:image:width" content="1200" />',
+    '<meta property="og:image:height" content="630" />',
+    '<meta name="twitter:card" content="summary_large_image" />',
+]
 
 # ============================================================
 # Intersphinx

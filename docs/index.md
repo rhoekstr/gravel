@@ -1,6 +1,13 @@
-# Gravel Documentation
+---
+myst:
+  html_meta:
+    description: "Gravel is a free Python and C++ library that finds the weak points in a road network: which roads a flood closes, and who can no longer reach a hospital."
+"og:description": "Gravel is a free Python and C++ library that finds the weak points in a road network: which roads a flood closes, and who can no longer reach a hospital."
+---
 
-**Fast road network fragility analysis at scale.**
+# Gravel: road network fragility in Python and C++
+
+**Gravel is a free Python and C++ library that finds the weak points in a road network: which roads a flood closes, and who can no longer reach a hospital.**
 
 ```{toctree}
 :caption: Getting Started
