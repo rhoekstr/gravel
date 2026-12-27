@@ -5,3 +5,4 @@ myst-parser>=2.0
 linkify-it-py>=2.0           # Required by myst-parser's "linkify" extension
 sphinx-copybutton>=0.5
 sphinxext-opengraph>=0.9
+sphinx-sitemap>=2.9
