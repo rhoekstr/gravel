@@ -4500,7 +4500,7 @@ Column names match in any case. Renaming a column that is not there is an error.
 | `table` | The usable facilities, one row each. |
 | `rejected` | Rows set aside, as they arrived, with a `reason`: no source, no date, date in the future, location out of range and so on. |
 | `corrections` | Every correction, beside everything the original record said. |
-| `correct(id, lat, lon, *, source, date, address, note)` | Move a facility. The old address is dropped. |
+| `correct(id, lat, lon, *, source, date, address, note)` | Move a facility. The old address is dropped, so give the new one if you will match it to Medicare. |
 | `close(id, *, source, date, note)` | Remove one that no longer operates. |
 | `add(service, name, lat, lon, *, source, date, id, address, note)` | Add one that is missing. |
 | `without(*ids)` | Leave facilities out as a what-if. Not recorded as a correction. |
@@ -4537,7 +4537,7 @@ people = us.population(area)
 - **Ask for an area larger than the one you are studying.** The nearest hospital is often in the next county.
 - `date` is when USGS last edited a record. It does not show that the place is still open, or still there. Use `correct`,
   `close` and `add` where you know better.
-- Hospitals are *listed* hospitals. USGS does not say which have an emergency department.
+- Hospitals are *listed* hospitals. USGS does not say which have an emergency department; the next part does.
 - **Some locations are out of date, mostly in older records.** We looked up the current address of 108 USGS records in western
   North Carolina and nearby (December 2026):
 
@@ -4558,6 +4558,65 @@ people = us.population(area)
   [`usgs_facility_check.csv`](https://github.com/rhoekstr/gravel/blob/main/data/sample-results/usgs_facility_check.csv).
 - A type with none in the area gives a warning. If USGS cannot be reached, or sends fewer records than it says it has, you get
   an error rather than a short list. The same goes if USGS moves a type of service to another layer.
+
+**Only hospitals with an emergency department**
+
+```python
+hospitals = us.facilities(area, services="hospital")
+found = us.emergency_departments(
+    hospitals,
+    "Hospital_General_Information.csv", released="2026-10-26",
+    visits="Timely_and_Effective_Care-Hospital.csv",
+)
+print(found.summary())
+emergency_rooms = found.facilities             # use these in services.access
+```
+
+You download the two files from Medicare, because its site turns programs away:
+[Hospital General Information](https://data.cms.gov/provider-data/dataset/xubh-q36u), whose page gives the release date, and
+[Timely and Effective Care - Hospital](https://data.cms.gov/provider-data/dataset/yv7e-xc69). The second is optional, and worth having.
+
+A hospital counts if Medicare says it has emergency services, if it reported emergency visits, or if it is a critical access or rural
+emergency hospital, which must provide emergency care.
+
+| Option | Meaning |
+|---|---|
+| `medicare`, `released` | The hospital list, as a path or DataFrame, and its release date. Use the whole national file. |
+| `visits` | The second file. Without it, no "no" can be checked, and you get a warning. |
+| `same_as` | `{"your id": "medicare id"}` where you know better, or `None` for a hospital that is not on the list. Name each site if several have a department. |
+| `leave_out` | Medicare hospital types that never count. `("Psychiatric",)` by default; `()` counts every type. |
+
+| Result | Contents |
+|---|---|
+| `facilities` | The hospitals that have one, as service type `emergency_department`. The rest are in its `rejected`, with the reason. |
+| `possible` | Those plus the hospitals Medicare's records cannot settle: unlisted ones, other sites of listed ones, and a "no" that could not be checked. Not every one has a department, so try both lists. |
+| `matches` | One row per hospital: `decision`, `matched_by` (`address`, `name` or `you`), `evidence`, `name_agreement`, and the Medicare record it was matched to, or the closest one if none was good enough |
+| `missing` | Hospitals with emergency care that only Medicare lists, in the ZIP code areas your list covers |
+| `summary()`, `released` | Counts by reason, as text; the release date |
+
+- **Medicare's "no" is often wrong.** Of 276 general hospitals with a "no" in October 2026, 123 had reported their emergency
+  department's volume to Medicare. Always pass `visits`.
+- **Children's and veterans' hospitals cannot be checked**, because Medicare publishes no emergency figures for them. A "no" from one is
+  unsettled, so some large children's hospitals are only in `possible`.
+- **Medicare does not define its yes or no**, and nothing here says whether a department is open now or can treat every emergency.
+- **Matching is by address, then by name** within the same city or ZIP code, because Medicare gives no coordinates. If the address
+  agrees only in part, such as the same street in the next town, the names must agree somewhat too. Your own list needs addresses written
+  as `street, city, ST 12345`; you are told how many could not be read.
+- **Second campuses are the main gap.** Medicare lists a hospital once, even if it has several sites, so the others go to `possible`.
+- **Checked against 72 hospitals nationwide** (December 2026), looked up without seeing Gravel's answer:
+
+  | Gravel's decision | Checked | Has one | Does not | Unclear |
+  |---|---|---|---|---|
+  | Counted | 27 | 26 | 1 | 0 |
+  | Unsettled, so only in `possible` | 26 | 13 | 13 | 0 |
+  | Medicare says no, and no visits reported | 11 | 1 | 8 | 2 |
+  | Not on the list, with a specialty in the name | 8 | 0 | 8 | 0 |
+
+  So trust what is counted, and expect `facilities` to be missing some, mostly in cities. The sample is small and drew more from the
+  harder cases on purpose. The rules were refined afterwards, partly from what it showed, which moved five of these from "no" to
+  unsettled. Every record and its source:
+  [`emergency_department_check.csv`](https://github.com/rhoekstr/gravel/blob/main/data/sample-results/emergency_department_check.csv).
+- **Nationally**, 4,299 of the 6,575 hospitals USGS lists are counted, and 1,225 more are unsettled.
 
 ### 39.4 Access before and after (`services.access`)
 

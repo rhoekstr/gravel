@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Emergency departments only.** `gravel.services.us.emergency_departments` keeps the hospitals that have one, by matching your list
+  to two Medicare files you download. It shows every match and the reason for each hospital left out, and gives a second, wider
+  list that includes the hospitals Medicare's records cannot settle. Example 12 can use it.
+
 ## [5.0.1] — 2026-12-26
 
 ### Fixed

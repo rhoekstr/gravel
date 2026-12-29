@@ -49,11 +49,29 @@ a whole valley, so look up those, and fix them in the open:
 places = us.facilities(area, services=["hospital", "fire_station"])
 places = places.correct(
     "52ee0be4-1d20-4c3b-bccf-cd14c476e8f7", 35.19275, -83.35977,
+    address="124 One Center Court, Franklin, NC 28734",
     source="Hospital website", date="2026-12-25", note="Moved in 2022",
 )
 ```
 
 `places.summary()` then says a correction was made, and `places.corrections` keeps the original.
+
+**To count only hospitals with an emergency department**, download two files from Medicare,
+[Hospital General Information](https://data.cms.gov/provider-data/dataset/xubh-q36u) and
+[Timely and Effective Care - Hospital](https://data.cms.gov/provider-data/dataset/yv7e-xc69), and match your list to them:
+
+```python
+found = us.emergency_departments(
+    places,
+    "Hospital_General_Information.csv", released="2026-10-26",   # the date on its download page
+    visits="Timely_and_Effective_Care-Hospital.csv",
+)
+print(found.summary())
+emergency_rooms = found.facilities
+```
+
+Use `emergency_rooms` in place of `places` below, or `services.combine` it with your fire stations. Hospitals Medicare's list could not
+settle, often second campuses or children's hospitals, are left out of it and included in `found.possible`. Run both to see how much they matter.
 
 ## 3. Say what goes wrong
 
@@ -149,7 +167,8 @@ bridges_flood = services.access(
 
 ## 6. Read it carefully
 
-- **"Listed" is not "open".** Nothing here knows whether a hospital is operating, has room or has an emergency department.
+- **"Listed" is not "open".** Nothing here knows whether a hospital is operating or has room. Unless you ask for emergency
+  departments only (step 2), the list also includes hospitals without one.
 - **Travel times are assumed speeds by type of road**, with no traffic, no dispatch time and nobody out on another call.
 - **People are 2020 Census counts at one point per block group**, roughly 1,000 to 1,500 people. If the road at that point
   closes, all of them count as cut off. Trust totals more than any single place.
