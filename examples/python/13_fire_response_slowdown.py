@@ -8,6 +8,10 @@ within any number of minutes.
 
 ``western_nc.py`` says where the roads come from. Writes ``fire_response.png``.
 
+How to check the result: worse roads never reach more people in the same time, so no curve may rise
+above the normal one, nor heavy snow above light. Only the flood may cut people off, because slow roads
+stay open.
+
 What this does not tell you:
 
 - The real response time. This is driving only, at assumed speeds: nothing for dispatch, for

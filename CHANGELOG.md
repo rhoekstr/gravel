@@ -6,10 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.1.0] — 2026-12-29
+
 ### Added
 - **Emergency departments only.** `gravel.services.us.emergency_departments` keeps the hospitals that have one, by matching your list
   to two Medicare files you download. It shows every match and the reason for each hospital left out, and gives a second, wider
   list that includes the hospitals Medicare's records cannot settle. Example 12 can use it.
+- **Which road matters most**, a new example that ranks every road in one call and checks the answer.
+- The README opens with a network built from your own list of roads, and the access examples say how to check a result.
 
 ## [5.0.1] — 2026-12-26
 

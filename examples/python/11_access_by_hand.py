@@ -8,6 +8,9 @@ Ten roads, two sides of a river, times in minutes::
     |         |         |
     E ---5--- F ---5--- G ---10--- H ---5--- I        south bank
 
+How to check a result: no trip gets shorter when a road closes or slows, and a place is cut off only
+if every road to every clinic is closed. The comments work out two answers by hand.
+
 Needs nothing downloaded::
 
     pip install "gravel-fragility[datasets]"

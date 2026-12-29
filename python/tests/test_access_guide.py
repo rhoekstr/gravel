@@ -2,6 +2,7 @@
 
 import importlib.util
 import re
+import runpy
 import warnings
 from pathlib import Path
 
@@ -149,6 +150,30 @@ def _run(code, **given):
         warnings.simplefilter("ignore", UserWarning)
         exec(compile(code, "docs", "exec"), given)
     return given
+
+
+def test_the_first_readme_sample_runs_and_prints_what_it_says(capsys):
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    first = re.search(r"```python\n(.*?)```\n+```text\n(.*?)```", text, re.S)
+    _run(first[1])
+    assert capsys.readouterr().out.split() == first[2].split()
+
+
+def test_the_road_ranking_example_agrees_with_closing_each_road(capsys):
+    name = ROOT / "examples/python/16_which_road_matters_most.py"
+    runpy.run_path(str(name), run_name="__main__")
+    out = capsys.readouterr().out
+    assert "2-4       10     3 junctions stranded" in out and "Checked" in out
+
+
+def test_a_place_at_a_junction_needs_every_road_there_closed(town):
+    graph, clinic = town.road_map(), services.Facilities.from_records(
+        [{"id": "b", "lat": 35.01, "lon": -83.02}], service="clinic", source="x", date="2026-01-01")
+    for shut, minutes in ((["BF"], 15), (["EF", "FG"], 5), (["BF", "EF", "FG"], np.inf)):
+        closed = town.on_roads(graph, dict.fromkeys(shut, True), False)
+        result = services.access(graph, clinic, town.people(), closed=closed)
+        at_f = result.minutes_after["clinic"][0][list(town.PEOPLE).index("F")]
+        assert at_f == pytest.approx(minutes)
 
 
 def test_the_guide_runs(offline):

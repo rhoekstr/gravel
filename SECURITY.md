@@ -4,8 +4,8 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 5.0.x   | :white_check_mark: |
-| < 5.0   | :x:                |
+| 5.1.x   | :white_check_mark: |
+| < 5.1   | :x:                |
 
 Fixes go into a new release of the current version. Please upgrade before reporting.
 

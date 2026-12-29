@@ -4,8 +4,8 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "gravel-fragility"
-version = "5.0.1"
-description = "Fast road network fragility analysis with contraction hierarchies"
+version = "5.1.0"
+description = "Python and C++ library for road network fragility and resilience: who loses hospital access when roads flood or close, and how much longer every trip gets. Network analysis on OpenStreetMap or your own graph."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -30,6 +30,11 @@ keywords = [
     "disaster-resilience",
     "osm",
     "openstreetmap",
+    "resilience",
+    "flood",
+    "accessibility",
+    "hospital-access",
+    "network-analysis",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",

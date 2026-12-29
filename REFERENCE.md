@@ -503,6 +503,7 @@ All four arrays are in **CSR edge order**, aligned with `Graph::to_coo()` — on
 
 **Parallelism:** OpenMP-parallelized over undirected edges (one `BlockedCHQuery` per thread).
 **Config:** `compute_ratio = false` skips all CH queries (bridge/stranded only, O(V+E)); `compute_stranded = false` drops cut sizes. Bridge classification is always computed.
+**Example:** [`16_which_road_matters_most.py`](https://github.com/rhoekstr/gravel/blob/main/examples/python/16_which_road_matters_most.py) ranks every road in Python and checks the answer.
 **Guidance:** On meshed networks the ratio is the informative signal; on near-radial networks (where most edges are bridges) the stranded count is.
 
 ### ShortcutIndex
@@ -3598,7 +3599,7 @@ New methods on the Python `Graph` (all return NumPy arrays):
 | `has_coordinates` | `bool` | True when per-node `(lat, lon)` are present (e.g. from OSM). |
 | `node_coordinates()` | `ndarray (N, 2)` float64 | `[lat, lon]` per node; `(0, 2)` when absent. |
 | `to_coo()` | `(sources, targets, weights)` | `uint32, uint32, float64`, length `edge_count`, in CSR edge order. |
-| `Graph.from_coo(num_nodes, sources, targets, weights, coords=None)` | `Graph` | Inverse of `to_coo()`; `coords` is an optional `(N, 2)` `[lat, lon]` array. |
+| `Graph.from_coo(num_nodes, sources, targets, weights, coords=None)` | `Graph` | From your own list. Each row is one direction, so list a two-way road twice. `coords` is an optional `(N, 2)` `[lat, lon]` array. Edges are regrouped by source, so per-edge arrays follow `to_coo()`, not your list. |
 
 The CSR edge order of `to_coo()` is shared with `EdgeMetadata`, so the i-th metadata value
 aligns with the i-th COO edge.
@@ -4642,7 +4643,19 @@ result = services.access(
 print(result.summary())
 ```
 
-Each type of service is analyzed on its own. Trips start or end partway along a road, exactly where the place meets it.
+Each type of service is analyzed on its own. Trips start or end partway along a road, exactly where the place meets it. If that road
+closes, the place is cut off. A place exactly at a junction is cut off only if every road there closes.
+
+**Road arrays follow the graph's order.** `closed`, `edge_probabilities` and `slowdown` have one value per directed edge in
+`graph.to_coo()` order, not the order in which you listed the roads. Find each road by its ends:
+
+```python
+source, target, _ = graph.to_coo()
+closed = ((source == 0) & (target == 1)) | ((source == 1) & (target == 0))    # both directions of road 0-1
+```
+
+**To check a result:** no trip gets shorter when a road closes or slows, a place is cut off only when every route to every open
+facility is closed, and with nothing changed, before and after are the same.
 
 | Option | Meaning |
 |---|---|
