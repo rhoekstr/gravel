@@ -223,6 +223,52 @@ def test_two_places_with_one_address_do_not_depend_on_the_order():
         assert len(r.possible) == 2
 
 
+def _placed(*rows):
+    """``(id, name, address, lat)`` rows."""
+    return services.Facilities.from_records(
+        [{"id": i, "name": n, "address": a, "lat": lat, "lon": -83.0, "date": d}
+         for i, n, a, lat, d in rows], service="hospital", source="Test list")
+
+
+def test_of_two_places_with_one_address_the_one_near_the_city_counts():
+    far = ("far", HARRIS[1], HARRIS[2], 36.0, "2025-01-01")
+    right = ("right", HARRIS[1], HARRIS[2], 35.01, "2015-01-01")
+    other = ("o", "Brand New Hospital", "5 Oak St, Sylva, NC 28779", 35.0, "2015-01-01")
+    with pytest.warns(UserWarning, match="listed more than once, over 1 km apart: Harris"):
+        us.emergency_departments(_placed(far, right, other), _medicare(M_HARRIS), released="2026-10-26")
+    for order in itertools.permutations((far, right, other)):
+        r = _run(_placed(*order), _medicare(M_HARRIS))
+        assert r.facilities.table["id"].tolist() == ["right"]
+        assert set(r.possible.table["id"]) == {"right", "far", "o"}
+        # Naming one settles it, either way.
+        r = _run(_placed(*order), _medicare(M_HARRIS), same_as={"far": "340016"})
+        assert r.facilities.table["id"].tolist() == ["far"]
+        assert "right" not in set(r.possible.table["id"])
+
+
+def test_an_exact_address_beats_a_partial_one_with_a_closer_name():
+    exact = ("340010", "OAKWOOD HEALTH", "77 CLINIC RD", "FRANKLIN", "28734", ACUTE, "Yes")
+    partial = ("340011", "HARLAN REGIONAL MEDICAL CENTER", "77 CLINIC RD", "SYLVA", "28779", ACUTE, "No")
+    r = _run(_hospitals(("m", "Macon Regional Medical Center", "77 Clinic Road, Franklin, NC 28734")),
+             _medicare(partial, exact))
+    assert r.matches["medicare_id"].tolist() == ["340010"] and _decisions(r) == {"m": COUNTED}
+
+
+def test_medicare_hospitals_sharing_an_address_are_still_reported_missing():
+    unit = ("344002", "SYLVA BEHAVIORAL HEALTH", M_HARRIS[2], "SYLVA", "28779", "Psychiatric", "Yes")
+    twin = ("340099", "HARRIS REGIONAL HOSPITAL INC", *M_HARRIS[2:])
+    mine = _hospitals(("u", "Sylva Behavioral Health", HARRIS[2]))
+    assert _run(mine, _medicare(M_HARRIS, unit)).missing["medicare_id"].tolist() == ["340016"]
+    assert len(_run(_hospitals(HARRIS), _medicare(M_HARRIS, twin)).missing) == 0
+
+
+def test_every_type_can_be_counted():
+    record = _medicare(("344003", "HARTGROVE", "5 ROOSEVELT RD", "SYLVA", "28779", "Psychiatric", "Yes"))
+    listed = _hospitals(("b", "Oak Behavioral Health System", "5 Roosevelt Road, Sylva, NC 28779"))
+    assert _decisions(_run(listed, record)) == {"b": "of a type you left out (Psychiatric)"}
+    assert _decisions(_run(listed, record, leave_out=())) == {"b": COUNTED}
+
+
 def test_a_sister_hospital_with_a_similar_name_is_not_a_match():
     others = [(f"3410{i:02}", "HOSPITAL", f"{i} OAK ST", "SYLVA", "28779", ACUTE, "No") for i in range(60)]
     r = _run(_hospitals(("m", "Methodist Westover Hills Hospital", "9 Pine St, Sylva, NC 28779")),
@@ -281,6 +327,8 @@ def test_what_was_left_out_is_listed_with_a_reason():
         ["x", "with no address that could be read"]]
     assert "set aside: 1 with no address that could be read" in r.facilities.summary()
     assert "left out: 1 with no address" in r.summary()
+    rehab = _hospitals(("s", "Sylva Rehabilitation Hospital", None))
+    assert len(_run(rehab, _medicare(M_HARRIS)).possible) == 0
     with pytest.warns(UserWarning, match="1 of 2 hospitals have no address"):
         us.emergency_departments(_hospitals(HARRIS, lost), _medicare(M_HARRIS), released="2026-10-26")
 

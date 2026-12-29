@@ -4603,6 +4603,8 @@ emergency hospital, which must provide emergency care.
   agrees only in part, such as the same street in the next town, the names must agree somewhat too. Your own list needs addresses written
   as `street, city, ST 12345`; you are told how many could not be read.
 - **Second campuses are the main gap.** Medicare lists a hospital once, even if it has several sites, so the others go to `possible`.
+- **If a hospital is in your list twice, over 1 km apart**, the one nearest the other hospitals in its city counts, and a warning names it
+  so you can check. Six hospitals nationwide are like this. Settle one with `same_as`.
 - **Checked against 72 hospitals nationwide** (December 2026), looked up without seeing Gravel's answer:
 
   | Gravel's decision | Checked | Has one | Does not | Unclear |
@@ -4616,7 +4618,7 @@ emergency hospital, which must provide emergency care.
   harder cases on purpose. The rules were refined afterwards, partly from what it showed, which moved five of these from "no" to
   unsettled. Every record and its source:
   [`emergency_department_check.csv`](https://github.com/rhoekstr/gravel/blob/main/data/sample-results/emergency_department_check.csv).
-- **Nationally**, 4,299 of the 6,575 hospitals USGS lists are counted, and 1,225 more are unsettled.
+- **Nationally**, 4,299 of the 6,575 hospitals USGS lists are counted, and 1,226 more are unsettled.
 
 ### 39.4 Access before and after (`services.access`)
 

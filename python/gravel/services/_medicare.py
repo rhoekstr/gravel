@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from math import log
 from pathlib import Path
+from statistics import median
 from typing import TYPE_CHECKING, NamedTuple
 
 from ..datasets._provenance import Provenance
@@ -80,7 +81,7 @@ _DIRECTIONS = frozenset("n s e w ne nw se sw".split())
 _STREET_FILLER = frozenset(
     "st rd ave blvd dr hwy ln pkwy ct pl cir sq ter trl tpke expy fwy rte plz way loop "
     "ext xing n s e w ne nw se sw i".split())
-_NAME_FILLER = frozenset("the of and at a an for in inc llc lp corp co".split())
+_NAME_FILLER = frozenset("the of and at a an for in inc llc lp corp co de del el la y".split())
 _NAME_SHORT = {"ctr": "center", "hosp": "hospital", "med": "medical", "mem": "memorial",
                "reg": "regional", "comm": "community", "saint": "st", "mount": "mt", "fort": "ft",
                "univ": "university", "healthcare": "health", "centre": "center",
@@ -163,6 +164,11 @@ def _same_street(a, b) -> bool:
 def _directions_differ(a, b) -> bool:
     """North against South. Fine if either address leaves it out."""
     return bool(a.directions and b.directions and not a.directions & b.directions)
+
+
+def _city_of(address) -> tuple[str, str]:
+    parts = _ADDRESS.match(address)
+    return (_city(parts[2]), parts[3].upper()) if parts else ("", "")
 
 
 def _is_guest(ours, theirs) -> bool:
@@ -314,6 +320,7 @@ class _Matcher:
     def __init__(self, table):
         self.streets = [_street(v) for v in table["street"].fillna("")]
         self.names = [_name(v) for v in table["medicare_name"].fillna("")]
+        self.never = table["hospital_type"].isin(_NEVER).tolist()
         self.listed = table["medicare_name"].fillna("").tolist()
         self.kinds = [_kinds(v) for v in table["medicare_name"].fillna("")]
         seen = Counter(w for name in self.names for w in name)
@@ -349,11 +356,13 @@ class _Matcher:
         near = self.near[state, _city(city)] | self.near[state, code]
         here = _street(street or "")
         same = [i for i in near | self.around[state, code[:3]] if _same_street(here, self.streets[i])
-                and not _is_guest(name, self.listed[i])]
+                and (self.never[i] or not _is_guest(name, self.listed[i]))]
         if same:
-            best = max(same, key=lambda i: (self.alike(words, i), -i))
-            score = self.alike(words, best)
-            partly = best not in near or _directions_differ(here, self.streets[best])
+            def partial(i):
+                return i not in near or _directions_differ(here, self.streets[i])
+
+            best = max(same, key=lambda i: (not partial(i), self.alike(words, i), -i))
+            score, partly = self.alike(words, best), partial(best)
             if not partly or score >= self.SOME:
                 return best, "address", score
         ranked = sorted(((self.alike(words, i), -i) for i in near), reverse=True)
@@ -446,6 +455,12 @@ def emergency_departments(
         warnings.warn(f"{sum(unread):,} of {len(listed):,} hospitals have no address that could be "
                       "read as 'street, city, ST 12345', so they cannot be matched", stacklevel=2)
     decisions = _decide(table, listed, found, special, unread, leave_out)
+    apart = listed["name"].fillna(listed["id"])[[d == _APART for d in decisions]].tolist()
+    if apart:
+        shown = ", ".join(apart[:5]) + (f" and {len(apart) - 5:,} more" if len(apart) > 5 else "")
+        warnings.warn(f"listed more than once, over 1 km apart: {shown}. The one nearest the other "
+                      "hospitals in its city was counted; check it, and use same_as to name the right "
+                      "one", stacklevel=2)
     matched = pd.DataFrame({
         "id": listed["id"], "name": listed["name"], "address": listed["address"],
         "decision": pd.Series(decisions, listed.index, dtype="string"),
@@ -487,9 +502,13 @@ def emergency_departments(
 
     used = {row for row, how, _ in found if how}
     # Medicare sometimes has one hospital twice, under two ids.
-    places = {(matcher.streets[row], table["zip"][row]) for row in used if matcher.streets[row]}
-    again = pd.Series([(street, code) in places for street, code in zip(
-        matcher.streets, table["zip"], strict=True)], table.index, dtype=bool)
+    counted = defaultdict(list)
+    for (row, _, _), decision in zip(found, decisions, strict=True):
+        if decision == _COUNTED and matcher.streets[row]:
+            counted[matcher.streets[row], table["zip"][row]].append(matcher.names[row])
+    again = pd.Series([any(matcher.alike(name, i) >= 0.5 for name in counted.get((street, code), ()))
+                       for i, (street, code) in enumerate(zip(
+                           matcher.streets, table["zip"], strict=True))], table.index, dtype=bool)
     areas = set(listed["address"].fillna("").str.extract(_ADDRESS)[3].dropna().str[:3])
     near = (table["evidence"].notna() & ~table["hospital_type"].isin(leave_out)
             & ~table.index.isin(used) & ~again & table["zip"].str[:3].isin(areas))
@@ -521,21 +540,57 @@ def _given(hospitals, same_as, rows_by_id):
 
 def _decide(table, listed, found, special, unread, leave_out):
     """What to do with each hospital, given its match."""
+    names, addresses = listed["name"].fillna("").tolist(), listed["address"].fillna("").tolist()
     lat, lon = listed["lat"].to_numpy(), listed["lon"].to_numpy()
     newest = listed["date"].rank(method="dense").fillna(0).to_numpy()
-    names = listed["name"].fillna("").tolist()
     ids = listed["id"].rank(method="dense").to_numpy()
 
-    def rank(k):
-        row, how, score = found[k]
-        plain = -len(_kinds(names[k]) - _kinds(table["medicare_name"][row]))
-        return {"you": 3, "address": 2, "name": 1}[how], score, plain, newest[k], -ids[k]
+    def apart(j, k):
+        return _distance_m(lat[j], lon[j], lat[k], lon[k])
 
-    # One Medicare record can match several of yours. The best counts, whatever their order.
-    best: dict[int, int] = {}
+    cities = defaultdict(list)
+    for k, address in enumerate(addresses):
+        cities[_city_of(address)].append(k)
+
+    def out_of_place(k, group):
+        """Median distance to the city's other hospitals, if the group is spread out."""
+        if max(apart(k, j) for j in group) <= 1000 and max(apart(group[0], j) for j in group) <= 1000:
+            return 0.0
+        others = [apart(k, j) for j in cities[_city_of(addresses[k])] if j not in group]
+        return median(others) if others else 0.0
+
+    def best(group):
+        """The one to count, whatever their order."""
+        def rank(k):
+            row, _, score = found[k]
+            plain = -len(_kinds(names[k]) - _kinds(table["medicare_name"][row]))
+            return -out_of_place(k, group), score, plain, newest[k], -ids[k]
+
+        return max(group, key=rank)
+
+    # One Medicare record can match several of yours: those you named, those at its address, and
+    # others with its name.
+    groups: dict[int, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
     for k, (row, how, _) in enumerate(found):
-        if how and (row not in best or rank(k) > rank(best[row])):
-            best[row] = k
+        if how:
+            groups[row][how].append(k)
+    counted, repeats = set(), {}
+    for by in groups.values():
+        named = by["you"]
+        counted.update(named)
+        streets = [_street(addresses[j]) for j in named]
+        fresh = [k for k in by["address"]
+                 if not any(_same_street(_street(addresses[k]), street) for street in streets)]
+        # Another copy of one you named is a repeat, wherever it is placed.
+        repeats.update({k: _REPEAT for k in by["address"] if k not in fresh})
+        if fresh:
+            main = best(fresh)
+            counted.add(main)
+            repeats.update({k: _APART if apart(k, main) > 1000 and not special[k] else _REPEAT
+                            for k in fresh if k != main})
+        elif by["name"] and not named:
+            counted.add(best(by["name"]))
+
     has, checked = table["evidence"].notna().tolist(), table["checked"].tolist()
     unanswered = table["emergency_services"].isna().tolist()
     kinds = table["hospital_type"].fillna("").tolist()
@@ -543,25 +598,13 @@ def _decide(table, listed, found, special, unread, leave_out):
     def decide(k):
         row, how, _ = found[k]
         if how is None:
-            return _UNREAD if unread[k] else _SPECIAL if special[k] else _NONE
+            return _SPECIAL if special[k] else _UNREAD if unread[k] else _NONE
         if kinds[row] in leave_out:
             return _TYPE.format(kinds[row])
         if not has[row]:
             if unanswered[row]:
                 return _BLANK
             return _NO if checked[row] or special[k] else _UNCHECKED
-        winner = best[row]
-        if how == "you" or winner == k:
-            return _COUNTED
-        if how == "name":
-            return _SITE
-        if found[winner][1] == "you" and rank(k)[0] == 2 and not any(
-                j != k and found[j][0] == row and found[j][1] == "address" and rank(j) > rank(k)
-                for j in range(len(found))):
-            return _COUNTED  # you named another site; this one is at Medicare's address
-        if special[k]:
-            return _REPEAT
-        far = _distance_m(lat[k], lon[k], lat[winner], lon[winner]) > 1000
-        return _APART if far else _REPEAT
+        return _COUNTED if k in counted else repeats.get(k, _SITE)
 
     return [decide(k) for k in range(len(found))]
