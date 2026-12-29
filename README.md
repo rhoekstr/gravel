@@ -190,7 +190,7 @@ Seven independent libraries with a strict dependency DAG — link only what you 
 - **Scenario fragility** — event-conditional analysis (hazard footprints, optionally counting every road that crosses the zone)
 - **Progressive elimination** — degradation curve with Monte Carlo / greedy strategies
 - **Tiled analysis** — spatial fragility fields for visualization
-- **Access to services** — who can still reach a hospital, fire station or any service you list, before and after roads close or slow down (`gravel.services`)
+- **Access to services** — who can still reach a hospital, emergency department, fire station or any service you list, before and after roads close or slow down (`gravel.services`)
 - **Region assignment** — node-to-polygon mapping (point-in-polygon)
 - **Graph coarsening** — collapse regions into meta-nodes
 - **Research depth** — capacity-aware importance (HCM PCE from OSM tags), stochastic fragility (Monte Carlo over per-edge failure probabilities, e.g. floodplain / FEMA-NFHL hazards), and experimental Motter–Lai cascading failure — all as disclosed, sweepable inputs

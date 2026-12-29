@@ -9,7 +9,8 @@
     people = us.population(area)
     print(places.summary())
 
-Both are public-domain federal data and need a network connection.
+Both are public-domain federal data and need a network connection. :func:`emergency_departments`
+picks out the hospitals that have one, from two Medicare files you download.
 ``pip install gravel-fragility[datasets]``.
 """
 
@@ -25,9 +26,10 @@ from urllib.request import Request
 from ..datasets import _arcgis
 from ..datasets._provenance import Provenance
 from ._facilities import Facilities, _pandas, combine
+from ._medicare import EmergencyDepartments, emergency_departments
 from ._population import Population
 
-__all__ = ["SERVICES", "facilities", "population"]
+__all__ = ["SERVICES", "EmergencyDepartments", "emergency_departments", "facilities", "population"]
 
 ENDPOINT = "https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer"
 SOURCE = "USGS National Structures Dataset"
@@ -114,7 +116,7 @@ def facilities(
 
     Each row's ``date`` is when USGS last edited that record, which is not proof that the place is
     still open or still there. Hospitals are *listed* hospitals: USGS does not say which have an
-    emergency department.
+    emergency department, but :func:`emergency_departments` can.
 
     Warns if a type has none in the area. Raises if USGS cannot be reached, sends fewer records
     than it says it has, or no longer keeps that type where Gravel looks for it.

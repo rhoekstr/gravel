@@ -3,6 +3,11 @@
 The big steps, newest first. Every change, fix and upgrade note is in the
 [changelog](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md).
 
+## 5.1: Emergency rooms only (December 2026)
+
+- **Ask about emergency care, not just hospitals.** Match your hospital list to Medicare's records and keep only those with an emergency
+  department. Every match is shown, and hospitals the records cannot settle are listed separately so you can see how much they matter.
+
 ## 5.0: Who can still reach help (December 2026)
 
 - **From roads to people.** When roads close, see how many people can no longer reach a hospital, how much longer everyone else

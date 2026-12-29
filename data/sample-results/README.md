@@ -156,6 +156,13 @@ adjacency-driven pipeline which merges the relevant state OSM PBFs with
 - 17 FL/GA pairs
 - 10 FL/AL pairs (Perdido River, Gulf Coast)
 
+## `emergency_department_check.csv`
+
+72 hospitals from the USGS list, drawn at random within each kind of decision `us.emergency_departments` makes, with more from the
+harder kinds. Each was looked up in December 2026 without seeing Gravel's decision. `has_emergency_department` is `yes`, `no` or `unclear`
+for that address: a psychiatric or urgent care unit is a `no`. Many answers rest on search results rather than a full reading of the page in `source_url`. `gravel_decision` is from the released
+rules, which were refined after the check. Results by decision are in `REFERENCE.md` §39.3.
+
 ## `usgs_facility_check.csv`
 
 108 USGS facility records in western North Carolina and nearby, each compared with its current published address in December

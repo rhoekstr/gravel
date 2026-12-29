@@ -122,6 +122,7 @@ core. This is a deliberate, defensible position (see DD-6 and the Roadmap), not 
 **Access to services** (`gravel.services`, a Python layer on the public API)
 - `access` — who can still reach a hospital, fire station or other service when roads close or slow down, and how much longer it
   takes; shortest paths only, so it respects DD-6
+- `us.emergency_departments` — only the hospitals that have one, from Medicare files matched by address, with every match shown
 - `Facilities` and `Population` — your own lists or US data (USGS, Census); every location carries a source and a date. Decisions:
   [`SERVICE_ACCESS.md`](SERVICE_ACCESS.md)
 
@@ -134,7 +135,8 @@ core. This is a deliberate, defensible position (see DD-6 and the Roadmap), not 
 ### Current limitations
 
 - Hazard overlap is judged in plan view, and holes in hazard polygons are ignored.
-- Access to services counts *listed* facilities: nothing says whether a hospital is open or has an emergency department.
+- Access to services counts *listed* facilities: nothing says whether a hospital is open. Emergency departments at second campuses
+  are often missing from Medicare's list, so they are reported as unsettled.
 - Real traffic response is not modeled in the core (DD-6); `gravel.flow` is experimental.
 - conda-forge packages are not maintained; PyPI is the only channel.
 
@@ -381,7 +383,7 @@ worth doing once a physical redistribution model exists to test against it.
 
 - **Build without network access.** Eigen is vendored; Spectra, nlohmann/json, pybind11 and Catch2 are still cloned from
   GitHub at build time, so an outage there can block a release.
-- **Emergency-department filter**, and other follow-ups to access to services: [`SERVICE_ACCESS.md`](SERVICE_ACCESS.md), "After 5.0".
+- **More service types**, and other follow-ups to access to services: [`SERVICE_ACCESS.md`](SERVICE_ACCESS.md), "After 5.0".
 - **Elevation-aware flood exposure.** Bridges can be kept open, but flood depth and embankments are not considered.
 - **More hazards.** Hurricane and tornado tracks need buffering; burn severity is a raster.
 - **Customizable Contraction Hierarchies (CCH).** Metric-independent structure (nested-dissection

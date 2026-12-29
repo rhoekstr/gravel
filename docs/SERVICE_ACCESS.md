@@ -109,7 +109,7 @@ town, or where a single hospital serves a whole valley.
    unplaced, never forced onto a road.
 6. **Your own list follows the same rules.** A CSV or GeoDataFrame needs a source name and a date.
 
-Results say **"listed hospital"**, never "emergency care", until the emergency filter exists.
+Results say **"listed hospital"**, never "emergency care", unless the list came from the emergency-department filter.
 
 ## Sources for 5.0
 
@@ -262,17 +262,27 @@ Robert gets a short report: what was found, what was fixed, what remains. **He d
 | Risk | Response |
 |---|---|
 | Hospitals that moved or closed | Small effect on regional totals (measured above); ages shown, corrections, published error rate |
-| Readers take "listed hospital" to mean emergency care | Label it in every output; the filter is the first follow-up |
+| Readers take "listed hospital" to mean emergency care | Label it in every output; `us.emergency_departments` narrows the list |
 | Roads on raised embankments counted as flooded | Known limit of flat flood maps; run with bridges open and closed, and state it |
 | A source changes or disappears | Your own file always works (DD-8) |
 | Tests that depend on live websites | Small saved samples; live tests stay opt-in |
 
 ## After 5.0
 
-1. **Emergency-department filter.** The Medicare hospital list has an `emergency_services` yes/no field and a release date, but
-   no coordinates, so it must be matched to USGS by name and address with the match kept. Its site accepted one automated
-   request and refused the rest, so plan on a file the user downloads. Confirm the field's definition in the data
-   dictionary first. The same match would flag moved hospitals.
+1. **Emergency-department filter** (done, 5.1): `us.emergency_departments`. What building it showed:
+   - Medicare's data dictionary names the `Emergency Services` field but does not define it.
+   - Its "no" is unreliable. In the October 2026 release, 123 of 276 general hospitals with a "no" had reported emergency department
+     volume in Medicare's own quality data, and so had 28 of 40 critical access hospitals, which must provide emergency care. So the filter uses
+     both files.
+   - A "yes" from a psychiatric hospital (88 of them) is not a general emergency department, so those are left out by default.
+   - Medicare publishes no emergency figures for children's or veterans' hospitals, so a "no" from one is reported as unsettled.
+   - Long-term care hospitals often rent a floor in a general hospital and share its address, so an address match alone is not
+     enough for a hospital with a specialty in its name.
+   - Medicare lists a hospital with several campuses once. Those second campuses are reported as unsettled, not dropped silently.
+   - It does not change the eight-county example (example 12, 200 runs): 95.3% within 30 minutes and 48.0% cut off with bridges open, with
+     or without the filter, and 66.3% instead of 66.2% cut off when bridges flood too. The two hospitals it leaves out are in Asheville.
+   - Its site turns programs away, so the user downloads the files. These checks used copies of them from a public
+     [GitHub archive](https://github.com/klocey/stars-data-builder).
 2. **Fire department details.** The national registry adds career or volunteer status and claimed station counts, but has
    addresses only, no coordinates or record dates, and voluntary registration. Match it to USGS; do not use it to place
    stations, and do not keep its phone numbers.
@@ -286,7 +296,7 @@ OpenStreetMap is useful as a cross-check; its license terms apply to derived dat
 ## Decisions
 
 **Settled (Robert, 2026-12-24)**
-- 5.0 counts any listed hospital; the emergency-department filter comes later.
+- 5.0 counts any listed hospital; the emergency-department filter comes later (it is in 5.1).
 - The feature lives in its own submodule, not in the core.
 - USGS National Structures is the default source.
 - The fire department registry, or similar, may be used where it has location data.

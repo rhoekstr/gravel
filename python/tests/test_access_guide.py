@@ -104,7 +104,8 @@ def offline(town, monkeypatch, tmp_path):
         assert set(wanted) <= set(us.SERVICES)
         return _facilities([
             {"id": "52ee0be4-1d20-4c3b-bccf-cd14c476e8f7" if k == "hospital" else k,
-             "service": k, "name": k, "lat": 35.01, "lon": -83.02} for k in wanted])
+             "service": k, "name": k, "lat": 35.01, "lon": -83.02,
+             "address": "1 Main Street, Sylva, NC 28779"} for k in wanted])
 
     def _facilities(rows):
         return services.Facilities.from_records(rows, source="Test", date="2026-01-01")
@@ -119,6 +120,21 @@ def offline(town, monkeypatch, tmp_path):
                       "highway": ("primary", "residential")}[key]
             return [values[0] if hit else values[1] for hit in on]
 
+    def emergency_departments(hospitals, medicare, *, released, visits=None):
+        assert medicare.endswith(".csv") and visits.endswith(".csv")
+        same = {"Facility Name": "hospital", "State": "NC", "Hospital Type": "Acute Care Hospitals",
+                "Emergency Services": "No"}
+        records = [
+            {**same, "Facility ID": "340001", "Address": "1 Main St", "City/Town": "Sylva",
+             "ZIP Code": "28779"},
+            {**same, "Facility ID": "340002", "Address": "124 CENTER COURT", "City/Town": "FRANKLIN",
+             "ZIP Code": "28734"}]
+        volumes = [{"Facility ID": r["Facility ID"], "Measure ID": "EDV", "Score": "low"}
+                   for r in records]
+        return real(hospitals, pd.DataFrame(records), released=released, visits=pd.DataFrame(volumes))
+
+    real = us.emergency_departments
+    monkeypatch.setattr(us, "emergency_departments", emergency_departments)
     monkeypatch.setattr(osm, "load", lambda path: town.road_map())
     monkeypatch.setattr(osm, "load_with_metadata", lambda path: (town.road_map(), Tags()))
     monkeypatch.setattr(us, "facilities", facilities)
@@ -140,6 +156,8 @@ def test_the_guide_runs(offline):
     # The correction in the guide is for a real hospital, far outside the ten-road town.
     code = code.replace("35.19275, -83.35977", "35.01, -83.02")
     out = _run(code)
+    assert out["found"].matches["medicare_id"].tolist() == ["340002"]
+    assert out["emergency_rooms"].services == ("emergency_department",)
     assert len(out["worst"]) == 6 and out["bridges_flood"].runs == 200
     assert out["closed"].sum() == 2 and set(out["slowdown"]) == {1.2, 1.5}
     # The only flooded road is a bridge, so it closes in the second run of the guide and not the first.
@@ -157,3 +175,4 @@ def test_the_reference_samples_run(offline, town):
     edges = town.road_map().edge_count
     out = _run(code, chance_of_closing=np.full(edges, 0.1), times_longer=np.full(edges, 2.0))
     assert out["result"].runs == 200
+    assert len(out["emergency_rooms"]) == 1

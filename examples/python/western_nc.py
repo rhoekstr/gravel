@@ -69,6 +69,23 @@ def load_hospitals():
     )
 
 
+def emergency_only(hospitals, medicare, released, visits=None):
+    """Just the hospitals with an emergency department, by Medicare's records.
+
+    ``us.emergency_departments`` says where to download the two files.
+    """
+    result = us.emergency_departments(
+        hospitals, medicare, released=released, visits=visits,
+        # A campus of Greenville Memorial. Its emergency department reopened in March 2023:
+        # healthcarefacilitiestoday.com/posts/Prisma-Health-Reopens-Emergency-Department-at-North-Greenville-Hospital--28426
+        same_as={"7bceecd4-878c-40a6-a25a-023b043d38ee": "420078",
+                 # Park Ridge Health became AdventHealth Hendersonville in 2019, at the same address.
+                 "fe0c753d-e877-49c4-b4d0-8cd2bceb1ee4": "340023"},
+    )
+    print(result.summary())
+    return result.facilities
+
+
 def flood_chances(graph, tags, folder="western_nc_flood"):
     """The chance each road closes if every mapped flood zone floods at once.
 

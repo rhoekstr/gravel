@@ -7,11 +7,18 @@ bridges open and then with bridges closed, and maps who can still drive to a lis
 
 ``western_nc.py`` says where the roads come from. Writes ``hospital_access_flood.png``.
 
+To count only hospitals with an emergency department, download two files from Medicare
+(``help(gravel.services.us.emergency_departments)`` says where) and add::
+
+    --medicare Hospital_General_Information.csv --released 2026-10-26 \\
+    --visits Timely_and_Effective_Care-Hospital.csv
+
 What this does not tell you:
 
 - How likely the flood is. Every river here has never flooded at the same moment, so read the
   result as which places depend on roads in flood zones, not as a forecast.
-- Whether a hospital is open or has an emergency department. USGS lists rehabilitation hospitals too.
+- Whether a hospital is open. Without the Medicare files, it also counts hospitals that have no
+  emergency department, such as rehabilitation hospitals.
 - What happens on any one street. The Census gives one point per block group, about 1,200 people.
 """
 
@@ -22,6 +29,7 @@ from gravel import services
 from matplotlib.legend_handler import HandlerTuple
 from western_nc import (
     draw_base_map,
+    emergency_only,
     flood_chances,
     hospital_key,
     load_hospitals,
@@ -38,10 +46,19 @@ def main():
     ap.add_argument("out", nargs="?", default="hospital_access_flood.png")
     ap.add_argument("--runs", type=int, default=200)
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--medicare", help="Medicare's Hospital General Information file")
+    ap.add_argument("--released", help="its release date, as YYYY-MM-DD")
+    ap.add_argument("--visits", help="Medicare's Timely and Effective Care - Hospital file")
     args = ap.parse_args()
+    if args.medicare and not args.released:
+        ap.error("--medicare needs --released")
 
     graph, tags = load_roads(args.roads)
     hospitals, people = load_hospitals(), load_people()
+    kind = "listed hospital"
+    if args.medicare:
+        hospitals = emergency_only(hospitals, args.medicare, args.released, args.visits)
+        kind = "listed emergency department"
     bridges_open, bridges_closed = flood_chances(graph, tags)
 
     # The same seed gives each road the same luck in both, so the difference is the bridges.
@@ -66,12 +83,13 @@ def main():
                    c=[BLUES[k] for k in shade], edgecolors="#4a4a4a", linewidths=0.5, zorder=3)
         run = result.runs_frame()
         share = (run["cut_off"] / run["people"]).mean()
-        ax.set_title(f"{name}: {share:.0%} of people cut off from every listed hospital",
+        ax.set_title(f"{name}: {share:.0%} of people cut off from every {kind}",
                      loc="left", fontsize=11, color="#191919")
     keys = [plt.Line2D([], [], ls="", marker="o", ms=8, mfc=c, mec="#4a4a4a", mew=0.5)
             for c in BLUES]
     names = [f"{20 * k} to {20 * k + 20}%" for k in range(5)]
-    figure.legend([*keys, hospital_key()], [*names, "Listed hospital"], ncols=6, loc="outside lower center", frameon=False, fontsize=9,
+    figure.legend([*keys, hospital_key()], [*names, kind.capitalize()], ncols=6, loc="outside lower center", frameon=False,
+                  fontsize=9,
                   title="How often each place is cut off. Larger circles have more people.",
                   title_fontsize=9, handler_map={tuple: HandlerTuple()})
     figure.savefig(args.out, dpi=160)
