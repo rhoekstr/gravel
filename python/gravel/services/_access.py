@@ -241,7 +241,8 @@ def access(
     the map and the facility list larger than the area you are studying.
 
     What goes wrong is any mix of the following. Arrays have one value per directed edge, in
-    ``graph.to_coo()`` order.
+    ``graph.to_coo()`` order. That is the graph's own order, not the order in which you listed the
+    roads for ``Graph.from_coo``, so find each road by its ends in ``to_coo()``.
 
     - ``closed``: True where a road is closed in every run.
     - ``edge_probabilities``: the chance that each edge closes, drawn afresh in each of ``runs``
@@ -258,6 +259,7 @@ def access(
     ambulances, fire stations and police travel to people, and people travel to everything else.
 
     A place is attached to the nearest road and depends on it: if it closes, the place is cut off.
+    A place exactly at a junction is cut off only if every road there closes.
     People may be up to ``max_snap_m`` meters from a road, because the center of a rural block group
     often is, and facilities up to ``max_facility_snap_m``. The distance to the road is not added to
     the travel time.

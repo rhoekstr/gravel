@@ -6,6 +6,9 @@ Closes each listed hospital in turn and asks how much farther everyone who used 
 
 ``western_nc.py`` says where the roads come from.
 
+How to check the result: only people who used the closed hospital are affected, and none of them gets a
+shorter drive.
+
 What this does not tell you:
 
 - Whether the next hospital has room, or the same services.

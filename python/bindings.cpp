@@ -266,7 +266,9 @@ PYBIND11_MODULE(_gravel, m) {
         }, py::arg("num_nodes"), py::arg("sources"), py::arg("targets"), py::arg("weights"),
            py::arg("coords") = py::none(),
            "Build a graph from COO arrays (sources, targets, weights) plus an optional "
-           "(N, 2) [lat, lon] coordinate array. The inverse of to_coo().")
+           "(N, 2) [lat, lon] coordinate array. Each row is one direction of travel, so list a "
+           "two-way road twice. The graph groups edges by source, so to_coo() and every per-edge "
+           "array follow that order, not the order given here.")
 
         .def_static("load", [](const FilePath& path) -> std::shared_ptr<ArrayGraph> {
             return load_graph(path);

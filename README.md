@@ -8,10 +8,63 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![C++20](https://img.shields.io/badge/C++-20-orange.svg)](https://en.cppreference.com/w/cpp/20)
 
-Gravel is a C++ library (with Python bindings) for computing how vulnerable road networks are to edge failures. Given a graph, it answers questions like:
+Gravel is a free Python and C++ library that finds the weak points in a road network: which roads matter most, who loses access to a
+hospital when roads flood or close, and how much longer every other trip gets. Use OpenStreetMap or your own list of roads.
 
+```bash
+pip install "gravel-fragility[datasets]"
+```
+
+Install `gravel-fragility` and import `gravel`. The package called `gravel` on PyPI is an unrelated project.
+
+**A small town, two hospitals and a flood**, from your own junctions and roads:
+
+```python
+import gravel
+import numpy as np
+from gravel import services
+
+junctions = [(35.00, -83.06), (35.00, -83.04), (35.00, -83.02), (35.00, -83.00), (35.02, -83.02)]  # lat, lon
+roads = [(0, 1, 5), (1, 2, 5), (2, 3, 15), (2, 4, 5)]     # from, to, minutes
+flooded = {(1, 2), (2, 4)}
+
+# Build the network. Every road runs both ways, and times are in seconds.
+start, end, minutes = np.array(roads + [(b, a, t) for a, b, t in roads]).T
+graph = gravel.Graph.from_coo(len(junctions), start.astype(np.uint32), end.astype(np.uint32),
+                              minutes * 60.0, np.array(junctions))
+
+def at(junction, **more):
+    lat, lon = junctions[junction]
+    return {"id": str(junction), "lat": lat, "lon": lon, **more}
+
+hospitals = services.Facilities.from_records([at(0, name="West"), at(3, name="East")],
+                                             service="hospital", source="My list", date="2026-12-01")
+people = services.Population.from_records([at(1, population=400), at(2, population=300), at(4, population=100)],
+                                          source="My list", date="2026-12-01")
+
+# One value per direction of each road, in the graph's own order, which is not the order of your list.
+a, b, _ = graph.to_coo()
+closed = np.array([(i, j) in flooded or (j, i) in flooded for i, j in zip(a, b)])
+
+result = services.access(graph, hospitals, people, closed=closed)
+print(result.to_frame()[["id", "population", "minutes_before", "minutes_after", "cut_off"]])
+```
+
+```text
+  id  population  minutes_before  minutes_after  cut_off
+0  1       400.0             5.0            5.0      0.0
+1  2       300.0            10.0           15.0      0.0
+2  4       100.0            15.0            NaN      1.0
+```
+
+Junction 2 now drives east instead of west, and junction 4 is cut off. To check a result of your own: no trip may get shorter when a road
+closes, `cut_off` is 1 only where every route to every hospital is closed, and with nothing closed, before and after are the same.
+
+It also answers questions like:
+
+- *"Which road matters most?"* `gravel.edge_fragility` scores every road in one call
+  ([example](https://github.com/rhoekstr/gravel/blob/main/examples/python/16_which_road_matters_most.py)).
 - *"How isolated does this location become when 10% of its roads fail?"*
-- *"Who can no longer reach a hospital in this flood, and how much longer is the drive for everyone else?"*
 - *"Which counties are most dependent on a single critical route?"*
 - *"What's the composite fragility score for every US county?"*
 
@@ -22,7 +75,8 @@ The library is built around contraction hierarchies for fast shortest-path queri
 ### pip
 
 ```bash
-pip install gravel-fragility
+pip install gravel-fragility                 # the core, which needs only numpy
+pip install "gravel-fragility[datasets]"     # adds access to services and hazard downloads
 ```
 
 Binary wheels for Linux (x86_64, aarch64), macOS (arm64), and Windows (AMD64) × Python 3.10–3.13. OSM loading (`gravel.datasets.osm.load`, `OSMConfig`, `SpeedProfile`) ships enabled on every wheel, with no extra system dependencies required.
@@ -296,7 +350,7 @@ If you use Gravel in academic work, please cite:
   title = {Gravel: Fast Road Network Fragility Analysis},
   year = {2026},
   url = {https://github.com/rhoekstr/gravel},
-  version = {5.0.1}
+  version = {5.1.0}
 }
 ```
 

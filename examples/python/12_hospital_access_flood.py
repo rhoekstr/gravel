@@ -13,6 +13,10 @@ To count only hospitals with an emergency department, download two files from Me
     --medicare Hospital_General_Information.csv --released 2026-10-26 \\
     --visits Timely_and_Effective_Care-Hospital.csv
 
+How to check the result. With December 2026 data, about 95% of people are within 30 minutes on a normal
+day. The flood cuts off about 48% with bridges open and 66% with bridges closed. Whatever the data,
+closing bridges too must never lower the number cut off, and no trip may get shorter.
+
 What this does not tell you:
 
 - How likely the flood is. Every river here has never flooded at the same moment, so read the

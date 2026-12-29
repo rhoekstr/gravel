@@ -8,6 +8,9 @@ flood zone, except bridges. Each road keeps the same luck throughout, so once it
 ``western_nc.py`` says where the roads come from. A name ending in ``.html`` gives a page with a
 play button and a slider instead of a GIF.
 
+How to check the result: the number cut off never falls from one step to the next, and the first step,
+with nothing closed, matches a normal day.
+
 What this does not tell you:
 
 - How a real flood unfolds. The steps are a dial on the chance of closure, not hours or inches.

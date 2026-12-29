@@ -32,6 +32,9 @@ grid = gravel.make_grid_graph(10, 10)
 triangle = gravel.Graph.from_edges(3, [(0, 1, 5.0), (1, 2, 3.0), (2, 0, 4.0)])
 ```
 
+For junctions with coordinates, use `Graph.from_coo`, as in the
+[README example](https://github.com/rhoekstr/gravel#gravel).
+
 The rest of this page uses the Swain County graph.
 
 ## 2. Build a contraction hierarchy
