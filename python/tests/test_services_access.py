@@ -514,10 +514,11 @@ def test_facilities_that_were_not_used_are_always_mentioned():
     assert "Facilities closed: far." in r.summary()
     assert "closing far changes nothing" in r.summary()
     # A point on the other side of the world does not vouch for the surroundings.
-    assert "the list has none just beyond it" in r.summary()
+    assert "live closer to the edge of the map" in r.summary()
     r = run(g, fs, people((4, 10)))
     assert "10 people live closer to one of them" in r.summary()
-    assert "raise max_facility_snap_m" in r.summary() and "larger map" not in r.summary()
+    unused = next(note for note in r.notes if "not used" in note)
+    assert "raise max_facility_snap_m" in unused and "larger map" not in unused
     r = run(g, fs, people((4, 10)), max_facility_snap_m=1000)
     assert "facilities placed more than 500 m from a road: 1." in r.summary()
 
