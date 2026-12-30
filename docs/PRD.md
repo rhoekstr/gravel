@@ -19,10 +19,7 @@ deliberately **dual-purpose**:
 - a **workforce-planning resource** (Awry Labs) — ranking where infrastructure isolation risk is
   highest for planners and emergency managers.
 
-> **Scope note (2026-07):** Gravel began as a disaster-sociology dissertation covariate, but that tie
-> has ended — road fragility washed out under covariates in the post-disaster-crime analysis (a null
-> result). Gravel is now a **general** network-fragility tool with an academic/research core and a
-> public-sector audience, not a bespoke covariate generator for one study.
+Gravel is a general network-fragility tool for research and planning.
 
 That dual purpose is the lens for every prioritization call in this document: a change earns its
 place when it serves a defensible research measure, an adopter's workflow, or (ideally) both.
