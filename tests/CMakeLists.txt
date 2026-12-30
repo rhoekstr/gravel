@@ -9,6 +9,7 @@ add_executable(gravel_tests
     test_priority_queue.cpp
     test_four_heap.cpp
     test_dijkstra.cpp
+    test_removal_distances.cpp
     test_synthetic_graphs.cpp
     test_csv_graph.cpp
     test_ch_vs_dijkstra.cpp

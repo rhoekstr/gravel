@@ -92,6 +92,7 @@ add_library(gravel-core
     src/core/priority_queue.cpp
     src/core/four_heap.cpp
     src/core/dijkstra.cpp
+    src/core/removal_distances.cpp
     src/core/lca.cpp
     src/core/geo_math.cpp
     src/core/edge_labels.cpp

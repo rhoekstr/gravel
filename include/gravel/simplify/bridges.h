@@ -33,7 +33,7 @@ BridgeResult find_bridges(const ArrayGraph& graph);
 /// bridge tree is built and the working state is all vector-indexed (no per-node hash maps).
 struct EdgeBridgeInfo {
     std::vector<uint8_t> is_bridge;   ///< per CSR edge: 1 if removing it disconnects its endpoints
-    std::vector<uint32_t> cut_size;   ///< per CSR edge: nodes stranded if it fails (0 if not a bridge)
+    std::vector<uint32_t> cut_size;   ///< per CSR edge: nodes on the smaller side if it fails (0 if not a bridge)
 };
 EdgeBridgeInfo bridge_edge_info(const ArrayGraph& graph);
 
