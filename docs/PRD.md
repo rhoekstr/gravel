@@ -271,7 +271,7 @@ Representative figures; see `README.md` for the full benchmark table (including 
 - Every public function has a Doxygen-style comment
 - `REFERENCE.md` — API reference, C++ and Python; the [docs site](https://rhoekstr.github.io/gravel/) adds generated
   Python API pages
-- `CLAUDE.md` — repository working reference (DAG, module map, build/test, conventions)
+- `CONTRIBUTING.md` — module map, dependency rules, build/test, conventions
 - PRD (this document) — architecture, requirements, direction
 - `CHANGELOG.md` — every user-visible change (Keep-a-Changelog, SemVer)
 - `examples/` — runnable tutorials in Python and C++

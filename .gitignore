@@ -56,4 +56,9 @@ output/
 # Generated visualizations (large, regeneratable via scripts/visualize_results.py)
 national_fragility_*.html
 python/gravel/_gravel*.so
+
+# Local notes for coding agents
 .claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md

@@ -12,7 +12,6 @@ PLACES = {
     "CMakeLists.txt": r"^project\(Gravel VERSION ([\d.]+)",
     "docs/conf.py": r'^release = "([\d.]+)"',
     "README.md": r"^\s*version = \{([\d.]+)\}",
-    "CLAUDE.md": r"current \*\*([\d.]+)\*\*",
 }
 
 
