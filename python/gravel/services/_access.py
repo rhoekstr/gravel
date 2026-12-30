@@ -61,9 +61,10 @@ class AccessResult:
         """One row per place and service.
 
         ``status`` is ``counted``, ``already unreachable`` (no route even with every road open) or
-        ``off the map`` (too far from any road). ``cut_off`` is the share of runs in which the
-        service could not be reached; ``minutes_after`` and ``minutes_added`` are averages over the
-        other runs. ``switched`` is the share of runs in which a different facility was nearest.
+        ``off the map`` (too far from any road, not counting scraps of map that join nothing).
+        ``cut_off`` is the share of runs in which the service could not be reached;
+        ``minutes_after`` and ``minutes_added`` are averages over the other runs. ``switched`` is
+        the share of runs in which a different facility was nearest.
         ``within_30_before`` and ``within_30_after`` (one pair per time limit) are shares too.
         """
         pd = _pandas()
@@ -105,7 +106,8 @@ class AccessResult:
     def runs_frame(self) -> pd.DataFrame:
         """One row per run and service, in people.
 
-        ``people`` had access with every road open; every other count is out of them. The
+        ``people`` had access with every road open; every other count is out of them, so anyone who
+        had no route to begin with is in none of these columns. ``to_frame()`` lists them. The
         ``added_`` columns are minutes, over the people not cut off. ``time_ratio`` is their total
         travel time as a multiple of what it was.
         """
@@ -268,9 +270,10 @@ def access(
     those two points directly. Arrays follow ``graph.to_coo()``, which is the graph's own order, not
     the order in which you listed the roads for ``Graph.from_coo``.
 
-    ``time_limits`` are in minutes. ``direction`` is ``"to"`` when people travel to the service and
-    ``"from"`` when it travels to them, for all services or as ``{service: direction}``. By default
-    ambulances, fire stations and police travel to people, and people travel to everything else.
+    ``time_limits`` are in minutes, and exactly at the limit counts as within it. ``direction`` is
+    ``"to"`` when people travel to the service and ``"from"`` when it travels to them, for all
+    services or as ``{service: direction}``. By default ambulances, fire stations and police travel
+    to people, and people travel to everything else.
 
     A place is attached to the nearest road and depends on it: if it closes, the place is cut off.
     A place exactly at a junction is cut off only if every road there closes. People at the same

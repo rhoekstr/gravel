@@ -8,7 +8,9 @@ import numpy as np
 
 from .._gravel import Coord, Graph, Snapper, dijkstra, removal_distances
 
-_SMALL_FRAGMENT = 100  # nodes; pieces of map smaller than this are drawing gaps, not places
+# A piece of map with fewer nodes than this, or than this share of the largest piece if that is
+# fewer, is a drawing gap, not a place.
+_SMALL_FRAGMENT, _SMALL_SHARE = 100, 0.01
 _AT_NODE = 1e-6        # a place this close to the end of a road (as a share of it) is at the junction
 
 
@@ -45,7 +47,8 @@ def usable_edges(graph) -> np.ndarray:
 
     Leaves out map fragments, such as an unconnected parking lot, and one-way stubs, so a hospital
     is not lost because the nearest line on the map leads nowhere. Islands with a road network of
-    their own are kept.
+    their own are kept. What counts as a fragment depends on the size of the map, so a small
+    network keeps every piece.
     """
     source, target, weight = road_arrays(graph)
     n = graph.node_count
@@ -55,7 +58,8 @@ def usable_edges(graph) -> np.ndarray:
     order = np.argsort(target, kind="stable")
     backward = _csr(n, target[order], source[order], weight[order])
     rng = np.random.default_rng(0)
-    for piece in np.flatnonzero(sizes >= min(_SMALL_FRAGMENT, sizes.max())):
+    enough = max(2, min(_SMALL_FRAGMENT, _SMALL_SHARE * sizes.max()))
+    for piece in np.flatnonzero(sizes >= enough):
         nodes = np.flatnonzero(label == piece)
         core = np.empty(0, np.int64)
         for start in rng.choice(nodes, min(4, nodes.size), replace=False):
