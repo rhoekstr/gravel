@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.2.0] — 2026-12-29
+
+### Added
+- **Rank roads by people.** `services.rank_roads` closes every road, one at a time, and ranks them by how many people lose a hospital
+  or other service, then by the time added for everyone else. A map of 330,000 roads takes about 10 seconds. Example 16 shows it
+  beside the ranking by junctions.
+- **Name roads directly.** `services.access` takes `closed=[(10, 12)]`, `edge_probabilities={(10, 12): 0.5}` and
+  `slowdown={(10, 12): 3}`, as well as one value per edge.
+- **`removal_distances`**, in C++ and Python: shortest distances with groups of edges removed, one group at a time.
+
+### Changed
+- The note about people near the edge of the map says when it can be ignored.
+- Where several roads join the same two points and their directions take different times, `FailureSampler`, `stochastic_fragility`
+  and `services.access` match each direction with one of equal probability first. Results can change slightly for such roads only.
+- The help for `edge_fragility` says what it counts, and that `stranded_count` is the smaller side of the split.
+
 ## [5.1.0] — 2026-12-29
 
 ### Added

@@ -57,6 +57,7 @@ Who can still reach a hospital or fire station when roads fail. Start with the
 | [13_fire_response_slowdown.py](python/13_fire_response_slowdown.py) | How late the fire engine is in snow and in a flood | same |
 | [14_one_hospital_closes.py](python/14_one_hospital_closes.py) | What happens if each hospital closes | same |
 | [15_shrinking_access.py](python/15_shrinking_access.py) | An animated map of access shrinking as a flood gets worse | same |
+| [16_which_road_matters_most.py](python/16_which_road_matters_most.py) | Every road ranked by junctions and by people, on a town of seven roads | `[datasets]` |
 
 Examples 12 to 15 share one road map. [`western_nc.py`](python/western_nc.py) has the commands that make it. Each takes one to
 four minutes.

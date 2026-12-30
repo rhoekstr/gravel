@@ -84,8 +84,11 @@ Any mix of these:
 | These roads are slower | `slowdown=` 1 is normal, 3 takes three times as long |
 | This hospital has shut | `closed_facilities=` ids |
 
-The first three take one value for each piece of road on the map. A two-way street has two, one for each direction. The map's tags
-help you build them:
+In a network you listed yourself, name roads by the junctions at their ends: `closed=[(10, 12)]`, `edge_probabilities={(10, 12): 0.5}`
+or `slowdown={(10, 12): 3}`. Both directions are included.
+
+On a real map, give the first three one value for each piece of road instead. A two-way street has two, one for each direction. The
+map's tags help you build them:
 
 ```python
 import gravel
@@ -165,7 +168,29 @@ bridges_flood = services.access(
 )
 ```
 
-## 6. Read it carefully
+## 6. Find the roads people depend on
+
+Close every road, one at a time, and rank them by how many people lose the service:
+
+```python
+ranking = services.rank_roads(graph, places, people, whole_roads=True)
+print(ranking.summary())
+roads = ranking.to_frame()                       # one row per road that affects anyone, with its location
+roads["name"] = np.array(tags.get("name"))[roads["edge"]]
+slowest = roads.nlargest(10, "person_minutes")   # the most time added in total
+```
+
+Roads that cut people off come first. With Census data those are often just the small street a block group's point falls on: in our
+eight-county example, all 722 of them cut off a single point. Roads that many places share usually have a way around, so look at
+`slowest` too. The road to a hospital's own door ranks high there, because closing it sends everyone to the next hospital.
+
+`whole_roads=True` closes everything from one junction to the next together, because a map draws one road in many pieces. To look
+closer at one road, pass it back: `services.access(graph, places, people, closed=ranking.closed(roads["road"][0]))`.
+
+This counts people who need a service. `gravel.edge_fragility` ranks roads by the network alone, and the two can put different roads
+first.
+
+## 7. Read it carefully
 
 - **"Listed" is not "open".** Nothing here knows whether a hospital is operating or has room. Unless you ask for emergency
   departments only (step 2), the list also includes hospitals without one.
@@ -188,3 +213,4 @@ In [`examples/python/`](https://github.com/rhoekstr/gravel/tree/main/examples/py
 | How late is the fire engine in snow, or in a flood? | `13_fire_response_slowdown.py` |
 | What if one hospital closes? | `14_one_hospital_closes.py` |
 | How does access shrink as a flood gets worse? | `15_shrinking_access.py` |
+| Which road matters most, by junctions and by people? | `16_which_road_matters_most.py` |

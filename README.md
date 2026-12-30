@@ -42,11 +42,7 @@ hospitals = services.Facilities.from_records([at(0, name="West"), at(3, name="Ea
 people = services.Population.from_records([at(1, population=400), at(2, population=300), at(4, population=100)],
                                           source="My list", date="2026-12-01")
 
-# One value per direction of each road, in the graph's own order, which is not the order of your list.
-a, b, _ = graph.to_coo()
-closed = np.array([(i, j) in flooded or (j, i) in flooded for i, j in zip(a, b)])
-
-result = services.access(graph, hospitals, people, closed=closed)
+result = services.access(graph, hospitals, people, closed=flooded)
 print(result.to_frame()[["id", "population", "minutes_before", "minutes_after", "cut_off"]])
 ```
 
@@ -62,8 +58,9 @@ closes, `cut_off` is 1 only where every route to every hospital is closed, and w
 
 It also answers questions like:
 
-- *"Which road matters most?"* `gravel.edge_fragility` scores every road in one call
-  ([example](https://github.com/rhoekstr/gravel/blob/main/examples/python/16_which_road_matters_most.py)).
+- *"Which road matters most?"* That depends on what you count. `services.rank_roads` ranks every road by the people who lose a
+  hospital or other service, and `gravel.edge_fragility` by the network itself: junctions stranded and length of the detour
+  ([both, in one example](https://github.com/rhoekstr/gravel/blob/main/examples/python/16_which_road_matters_most.py)).
 - *"How isolated does this location become when 10% of its roads fail?"*
 - *"Which counties are most dependent on a single critical route?"*
 - *"What's the composite fragility score for every US county?"*
@@ -350,7 +347,7 @@ If you use Gravel in academic work, please cite:
   title = {Gravel: Fast Road Network Fragility Analysis},
   year = {2026},
   url = {https://github.com/rhoekstr/gravel},
-  version = {5.1.0}
+  version = {5.2.0}
 }
 ```
 

@@ -3,6 +3,12 @@
 The big steps, newest first. Every change, fix and upgrade note is in the
 [changelog](https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md).
 
+## 5.2: The roads people depend on (December 2026)
+
+- **See which road matters most to people.** Rank every road by how many people lose a hospital, fire station or any other service if
+  it closes. A map of 330,000 roads takes about 10 seconds, where closing them one at a time would take more than a day.
+- **Say which roads close by naming them**, such as `closed=[(10, 12)]`.
+
 ## 5.1: Emergency rooms only (December 2026)
 
 - **Ask about emergency care, not just hospitals.** Match your hospital list to Medicare's records and keep only those with an emergency

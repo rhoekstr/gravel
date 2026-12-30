@@ -1,6 +1,6 @@
 # Gravel — Product Requirements Document
 
-**Reflects Gravel 5.1.0.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-29
+**Reflects Gravel 5.2.0.** The `gravel.flow` layer and the cascade remain experimental (see [`FLOW_LAYER.md`](FLOW_LAYER.md) and "Cascade validation"). Last updated: 2026-12-29
 
 ## Executive Summary
 
@@ -10,7 +10,7 @@ replacement-path fragility analysis to produce composite isolation scores for ge
 supporting disaster-preparedness research, infrastructure planning, and transportation-equity
 analysis.
 
-Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **5.1.0**, Apache-2.0.
+Gravel is **published and in use** — PyPI (`gravel-fragility`), currently **5.2.0**, Apache-2.0.
 (conda-forge is not a current channel; the feedstock is out of date — install via pip.) It is
 deliberately **dual-purpose**:
 
@@ -62,7 +62,7 @@ counties, states, and regions.
 5. **Directional analysis** — reveal asymmetric vulnerability (e.g., a coastal town's evacuation
    routes north are fine but east is fragile)
 
-## What Gravel Computes Today (current capability, 5.1.0)
+## What Gravel Computes Today (current capability, 5.2.0)
 
 Gravel's **core fragility is topological**: it removes edges and recomputes shortest-paths /
 isolation, with no traffic-assignment flow, congestion, or user-equilibrium model — edge `Weight` is
@@ -122,6 +122,7 @@ core. This is a deliberate, defensible position (see DD-6 and the Roadmap), not 
 **Access to services** (`gravel.services`, a Python layer on the public API)
 - `access` — who can still reach a hospital, fire station or other service when roads close or slow down, and how much longer it
   takes; shortest paths only, so it respects DD-6
+- `rank_roads` — every road closed one at a time, ranked by the people who lose a service
 - `us.emergency_departments` — only the hospitals that have one, from Medicare files matched by address, with every match shown
 - `Facilities` and `Population` — your own lists or US data (USGS, Census); every location carries a source and a date. Decisions:
   [`SERVICE_ACCESS.md`](SERVICE_ACCESS.md)

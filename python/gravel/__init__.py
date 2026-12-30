@@ -288,7 +288,7 @@ from . import (  # noqa: E402
 )
 from .datasets._hazard import hazard_edge_probabilities  # noqa: E402
 
-__version__ = "5.1.0"
+__version__ = "5.2.0"
 
 __all__ = [
     # Feature flags
