@@ -6,7 +6,7 @@
 project = "Gravel"
 copyright = "2026, Robert Hoekstra"
 author = "Robert Hoekstra"
-release = "5.2.0"
+release = "5.2.1"
 version = "5.0"
 
 # ============================================================
