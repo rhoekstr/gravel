@@ -4692,7 +4692,7 @@ facility is closed, and with nothing changed, before and after are the same.
 | `slowdown` | How many times longer each road takes, 1 or more: `{(10, 12): 3}`, or one value per edge. The road stays open. |
 | `closed_facilities` | Id or ids of facilities that stop operating |
 | `runs`, `seed` | 100 and 42 by default. Used only when `edge_probabilities` leaves something to chance; otherwise there is one run. The same seed gives each road the same random numbers in every scenario. |
-| `time_limits` | Minutes, for the "within 30 minutes" shares. 15, 30 and 60 by default. |
+| `time_limits` | Minutes, for the "within 30 minutes" shares. 15, 30 and 60 by default. Exactly 30 minutes counts as within 30. |
 | `direction` | `"to"`: people travel to the service. `"from"`: it travels to them. One value, or `{service: direction}`. Ambulances, fire stations and police default to `"from"`, everything else to `"to"`. `Fire Station` counts as `fire_station`. |
 | `max_snap_m` | How far people may be from a road, 2,000 m by default. A rural block group's center is often well off the road. |
 | `max_facility_snap_m` | How far a facility may be from a road, 500 m by default |
@@ -4714,7 +4714,7 @@ facility is closed, and with nothing changed, before and after are the same.
 | `to_frame()` column | Meaning |
 |---|---|
 | `id`, `lat`, `lon`, `population` | The place |
-| `status` | `counted`; `already unreachable`: no route even with every road open; `off the map`: too far from any road |
+| `status` | `counted`; `already unreachable`: no route even with every road open; `off the map`: too far from any road, not counting small separate pieces of the map |
 | `snap_m` | Meters from the place to the road it was attached to |
 | `facility_id`, `facility` | The nearest one with every road open |
 | `minutes_before` | Travel time with every road open |
@@ -4770,7 +4770,9 @@ ends are different: each is a road of its own, with its own number. `whole_roads
   straight line, than the one someone was matched with. `notes` always counts the facilities that were not used.
 - **The road map must be weighted in seconds**, as `osm.load` gives. You get a warning if the speeds that implies are not
   believable.
-- Map fragments with fewer than 100 map points, about a dozen roads, and one-way dead ends are never used to attach a place.
+- **Separate pieces of the map.** On a large map, a piece that joins nothing else is never used to attach a place if it has fewer
+  than 100 map points, about a dozen roads: it is usually an unconnected parking lot. The bar is lower on smaller maps, 1% of the
+  largest piece, so a small network you list yourself keeps every piece. One-way dead ends are never used either.
 - Do not use a simplified graph: removing or merging roads changes which ones a trip depends on.
 
 ### 39.5 Ranking roads (`services.rank_roads`)

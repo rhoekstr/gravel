@@ -246,6 +246,9 @@ for road, count in sorted(fewer.items(), key=lambda item: -item[1]):
 The bad storm is the number that 19 runs in 20 do not exceed. Keep the same `seed` throughout, so that luck does not decide the
 order. On a real map, set one road's pieces to 0 instead: `np.where(names == "Main Street", 0, chance)`.
 
+`people` leaves out anyone who has no route even with every road open, since no road you keep open can help them. To count them too,
+add the population of the hospital rows that `to_frame()` marks `already unreachable` or `off the map`.
+
 ## 8. Read it carefully
 
 - **"Listed" is not "open".** Nothing here knows whether a hospital is operating or has room. Unless you ask for emergency

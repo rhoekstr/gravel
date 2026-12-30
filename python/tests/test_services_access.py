@@ -527,17 +527,41 @@ def test_matches_an_independent_search_on_random_networks(seed):
 
 
 def test_map_fragments_are_not_attached_to():
-    # A 150-junction street, plus a separate 2-junction scrap right beside the place.
-    edges = [e for i in range(149) for e in ((i, i + 1, 1.0), (i + 1, i, 1.0))]
-    edges += [(150, 151, 1.0), (151, 150, 1.0)]
-    coords = [(35.0, -83 + STEP * i) for i in range(150)]
+    # A 300-junction street, plus a separate 2-junction scrap right beside the place.
+    edges = [e for i in range(299) for e in ((i, i + 1, 1.0), (i + 1, i, 1.0))]
+    edges += [(300, 301, 1.0), (301, 300, 1.0)]
+    coords = [(35.0, -83 + STEP * i) for i in range(300)]
     coords += [(35.0010, -83.0), (35.0010, -83.0 + STEP)]
-    g = make_graph(152, edges, coords)
-    assert usable_edges(g).sum() == 298
+    g = make_graph(302, edges, coords)
+    assert usable_edges(g).sum() == 598
     hit = RoadSnapper(g).attach([35.0009], [-83 + STEP / 2], 500.0)
     s, t, _ = road_arrays(g)
     assert {s[hit.edge[0]], t[hit.edge[0]]} == {0, 1}
     assert hit.distance_m[0] == pytest.approx(100, abs=2)
+
+
+@pytest.mark.parametrize("gap_km", [0.1, 1, 5])
+@pytest.mark.parametrize("south, north", [(10, 2), (10, 9), (3, 60), (10, 150)])
+def test_a_small_network_keeps_its_separate_pieces(south, north, gap_km):
+    # Two banks of a river with no bridge. The clinic is on the south bank.
+    banks = [range(south), range(south, south + north)]
+    edges = [e for bank in banks for i in bank[:-1]
+             for e in ((i, i + 1, MINUTE), (i + 1, i, MINUTE))]
+    coords = [(35.0 + gap_km / 111.2 * side, -83 + STEP * i)
+              for side, bank in enumerate(banks) for i in range(len(bank))]
+    g = make_graph(south + north, edges, coords)
+    who = services.Population.from_records([
+        {"id": name, "population": count, "lat": coords[at][0], "lon": coords[at][1]}
+        for name, count, at in (("south", 100, 1), ("north", 200, south + 1))],
+        source="T", date="2020")
+    r = run(g, facilities(("clinic", 0)), who, closed=[(0, 1)])
+    table = r.to_frame()
+    assert table["status"].tolist() == ["counted", "already unreachable"]
+    assert table["snap_m"].tolist() == [0, 0]
+    assert r.runs_frame()[["people", "cut_off"]].iloc[0].tolist() == [100, 100]
+    assert "not counted: 200 with no route even before" in r.summary()
+    ranked = services.rank_roads(g, facilities(("clinic", 0)), who).to_frame()
+    assert ranked["cut_off"].max() == 100
 
 
 @pytest.mark.parametrize("one_way", [False, True])

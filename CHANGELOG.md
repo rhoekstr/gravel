@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.3.1] — 2026-12-30
+
+Results for large road maps stay the same. They can change where the largest connected piece of the map has fewer than 10,000 points.
+
+### Fixed
+- **Small networks keep all their separate pieces.** `services.access` and `services.rank_roads` ignored any piece with fewer than
+  100 points, so people on the far side of a river with no bridge could be placed on the near side and counted as able to reach a
+  hospital there. The bar is now 1% of the largest piece, up to 100 points, and those people are reported as `already unreachable`.
+
+### Added
+- The access guide says who the "Which road should we keep open?" figures leave out, and the reference says that exactly at a time
+  limit counts as within it.
+
 ## [5.3.0] — 2026-12-30
 
 Results for full road maps with one value per edge stay the same. They can change where you name roads by their ends, as described here.
