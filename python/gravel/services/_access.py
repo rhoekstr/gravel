@@ -237,6 +237,7 @@ def access(
     max_snap_m: float = 2000.0,
     max_facility_snap_m: float = 500.0,
     pair_directions: bool = True,
+    whole_roads: bool | None = None,
 ) -> AccessResult:
     """Compare access to services with every road open, and after roads close or slow down.
 
@@ -252,11 +253,13 @@ def access(
 
     - ``closed``: roads closed in every run, as ``[(10, 12), (3, 4)]`` or True/False per edge.
     - ``edge_probabilities``: the chance that each edge closes, as ``{(10, 12): 0.5}`` or per edge,
-      drawn afresh in each of ``runs`` runs. One random number is drawn per road, from junction to
-      junction, so pieces of a road at equal risk close together however many pieces the map draws
-      it in. The two directions of a road close together, at the larger of their two probabilities,
-      unless ``pair_directions`` is off. The same ``seed`` gives each road the same numbers whatever
-      the probabilities, so scenarios can be compared run by run.
+      drawn afresh in each of ``runs`` runs. Roads named by their ends each close on their own. In an
+      array, everything from one junction to the next is one road, because a map draws a road in many
+      pieces: pieces at equal risk close together. ``whole_roads`` set to True or False chooses
+      either way for both. The two directions of a road close together, at the larger of their two
+      probabilities, unless ``pair_directions`` is off. The same ``seed`` gives each road the same
+      numbers whatever the probabilities, so scenarios can be compared run by run. Compare like with
+      like: named roads with named roads, and arrays with arrays.
     - ``slowdown``: how many times longer each road takes, 1 or more, as ``{(10, 12): 3}`` or per
       edge. Roads that slow stay open.
     - ``closed_facilities``: ids of facilities that stop operating.
@@ -270,7 +273,8 @@ def access(
     ambulances, fire stations and police travel to people, and people travel to everything else.
 
     A place is attached to the nearest road and depends on it: if it closes, the place is cut off.
-    A place exactly at a junction is cut off only if every road there closes.
+    A place exactly at a junction is cut off only if every road there closes. People at the same
+    point as a facility are already there, so they are cut off from it only if it stops operating.
     People may be up to ``max_snap_m`` meters from a road, because the center of a rural block group
     often is, and facilities up to ``max_facility_snap_m``. The distance to the road is not added to
     the travel time.
@@ -288,6 +292,8 @@ def access(
     if np.ndim(time_limits) == 0 and not isinstance(time_limits, Iterable):
         time_limits = [time_limits]
     edges = graph.edge_count
+    if whole_roads is None:
+        whole_roads = not isinstance(edge_probabilities, Mapping)
     closed = _edge_array(closed, graph, "closed", False, pair_directions)
     chance = _edge_array(edge_probabilities, graph, "edge_probabilities", 0.0, pair_directions)
     slowdown = _edge_array(slowdown, graph, "slowdown", 1.0, pair_directions)
@@ -321,7 +327,8 @@ def access(
     fate = np.zeros(edges) if chance is None else chance
     twins = np.asarray(FailureSampler(
         graph, fate if closed is None else np.where(closed, 1.0, fate), pair_directions=True).twins)
-    closures = None if chance is None else RoadClosures(graph, twins, chance, pair_directions)
+    closures = None if chance is None else RoadClosures(
+        graph, twins, chance, pair_directions, bool(whole_roads))
     network = ServiceNetwork(
         graph, twins, spots, groups, [ways[s] == "from" for s in services])
     wanted = len(table) + here
@@ -347,7 +354,8 @@ def access(
             for run, (time, near) in zip(batch, pool.map(one_run, batch), strict=True):
                 after[:, run, here], near_after[:, run, here] = time / 60, near
 
-    scenario, notes = _scenario(closed, chance, slowdown, twins, table, shut, spots.ok)
+    scenario, notes = _scenario(closed, chance, slowdown, twins, table, shut, spots.ok,
+                                closures.at_risk if random and whole_roads else None)
     notes += _map_notes(
         graph, table, people, services, groups, near_before, spots, max_facility_snap_m)
     for note, serious in notes:
@@ -511,10 +519,11 @@ def _directions(direction, services) -> dict[str, str]:
     return ways
 
 
-def _scenario(closed, chance, slowdown, twins, table, shut, placed):
+def _scenario(closed, chance, slowdown, twins, table, shut, placed, whole=None):
     """What was changed, in words, and notes on changes that had no effect.
 
-    The two directions of a road count once.
+    The two directions of a road count once. ``whole`` is how many roads the links at risk make up,
+    if links between the same two junctions close together.
     """
     lines, notes = [], []
     edges = np.arange(len(twins))
@@ -530,6 +539,9 @@ def _scenario(closed, chance, slowdown, twins, table, shut, placed):
     if given:
         lines.append(f"Of {np.unique(link).size:,} road links: " + ", ".join(
             f"{np.unique(link[touched]).size:,} {what}" for _, what, touched in given) + ".")
+        if whole is not None and whole < np.unique(link[chance > 0]).size:
+            lines.append(f"Those at risk make up {whole:,} road{'s' * (whole != 1)} from junction to "
+                         "junction. Links of one road at equal risk close together.")
         idle = [name for name, _, touched in given if not touched.any()]
         if idle:
             notes.append((f"{' and '.join(idle)} did not affect any road. If that is unexpected, "

@@ -4667,7 +4667,8 @@ print(result.summary())
 ```
 
 Each type of service is analyzed on its own. Trips start or end partway along a road, exactly where the place meets it. If that road
-closes, the place is cut off. A place exactly at a junction is cut off only if every road there closes.
+closes, the place is cut off. A place exactly at a junction is cut off only if every road there closes. People at the same point as
+a facility are already there, so they are cut off from it only if it stops operating.
 
 **Two ways to say which roads.** Name them by the junctions at their ends: a list of pairs for `closed`, and a dict for the other two.
 A pair covers both directions, unless `pair_directions` is off, and every road that joins those two points directly. A pair with no
@@ -4696,6 +4697,7 @@ facility is closed, and with nothing changed, before and after are the same.
 | `max_snap_m` | How far people may be from a road, 2,000 m by default. A rural block group's center is often well off the road. |
 | `max_facility_snap_m` | How far a facility may be from a road, 500 m by default |
 | `pair_directions` | Both directions of a road close together, at the larger of their two probabilities. On by default. |
+| `whole_roads` | For `edge_probabilities`: whether everything from one junction to the next is one road. By default yes for an array, and no for roads named by their ends, which each close on their own. |
 
 | Result | Contents |
 |---|---|
@@ -4735,8 +4737,9 @@ and `people_after` averaged over runs. `snap_m` is missing for a facility that w
 **How roads close**
 
 A map draws one road as many short edges, about 6 to 13 on the maps we tried. Drawing each edge separately would make a road likelier
-to close just because it is drawn in more pieces. So each run draws one random number per *road*, meaning everything between two
-junctions, and an edge closes when that number is below the edge's own probability.
+to close just because it is drawn in more pieces. So with one value per edge, each run draws one random number per *road*, meaning
+everything between two junctions, and an edge closes when that number is below the edge's own probability. Roads you name by their
+ends are different: each is a road of its own, with its own number. `whole_roads` chooses either way.
 
 - Every edge still closes as often as its probability says. If the two directions of a road differ, both use the larger.
 - Stretches of one road at equal risk close together. A stretch at higher risk can close while the rest stays open, and a
@@ -4748,7 +4751,7 @@ junctions, and an edge closes when that number is below the edge's own probabili
 - Averages settle slowly on large maps, because a few closures can decide access for many people. Compare two seeds before
   quoting a number; if they disagree, raise `runs`.
 - With the same seed, raising a probability only ever closes more roads, so differences between two scenarios come from the
-  scenarios and not from luck.
+  scenarios and not from luck. Name the roads in both scenarios or in neither, because the two draw their numbers differently.
 
 **Reading the numbers**
 
