@@ -157,6 +157,8 @@ exclude = [
     "**/__pycache__/**",
     "**/*.pyc",
     ".github/**",
+    ".claude/**",
+    "CLAUDE.md",
     "tests/data/**",
 ]
 

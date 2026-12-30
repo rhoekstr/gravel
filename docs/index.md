@@ -42,7 +42,6 @@ SERVICE_ACCESS
 highlights
 changelog
 contributing
-PUBLISHING
 ```
 
 ## Overview
