@@ -82,7 +82,7 @@ def test_probabilities_and_slowdowns_can_be_named_too():
     s, t, _ = road_arrays(g)
     mask = np.where(((s == 3) & (t == 4)) | ((s == 4) & (t == 3)), 0.4, 0.0)
     a = quiet(services.access, g, where, who, edge_probabilities={(3, 4): 0.4}, runs=50)
-    b = quiet(services.access, g, where, who, edge_probabilities=mask, runs=50)
+    b = quiet(services.access, g, where, who, edge_probabilities=mask, runs=50, whole_roads=False)
     np.testing.assert_array_equal(a.minutes_after["hospital"], b.minutes_after["hospital"])
 
 
@@ -288,6 +288,10 @@ def test_ranking_when_no_road_matters():
     r = quiet(services.rank_roads, g, facilities(("a", "hospital", *on_street(1))),
               people((*on_street(1), 9)))
     assert r.to_frame().empty and "0 of them" in r.summary()
+    # Nor does it with a single road, because they are already there.
+    r = quiet(services.rank_roads, g, facilities(("a", "hospital", *on_street(0))),
+              people((*on_street(0), 9)))
+    assert r.to_frame().empty and r.people == {"hospital": 9}
 
 
 # --- the routine underneath -------------------------------------------------

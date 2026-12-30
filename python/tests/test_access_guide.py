@@ -190,7 +190,15 @@ def test_the_guide_runs(offline, capsys):
     # Main Street is the bridge from B to F, and 200 people live at F: 15 minutes icy, 5 plowed.
     # The 100 at A and the 100 at E are within 10 minutes either way.
     assert out["now"] == 200 and out["gain"] == {"Main Street": 200, "Mill Road": 0}
-    assert "Plow Main Street: 200 more people within 10 minutes" in capsys.readouterr().out
+    # H and I are always more than 15 minutes from B. When all three bridges close (1 in 8), so are E
+    # and F, and when only C-G is left (1 in 8), so is E: 500 + 300 / 8 + 100 / 8.
+    assert out["storm"].mean() == pytest.approx(550, abs=6) and out["storm"].quantile(0.95) == 800
+    # Keeping A-E or B-F open saves them all. Keeping C-G leaves the 100 at E, 1 time in 4.
+    saved = [out["fewer"][pair] for pair in ((0, 4), (1, 5), (2, 6))]
+    assert saved == pytest.approx([50, 50, 25], abs=6)
+    printed = capsys.readouterr().out
+    assert "Plow Main Street: 200 more people within 10 minutes" in printed
+    assert "800 in a bad storm" in printed
     # The only flooded road is a bridge, so it closes in the second run of the guide and not the first.
     assert not (out["chance"] > 0).any()
     flooded = out["bridges_flood"].minutes_after["hospital"]

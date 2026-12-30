@@ -70,12 +70,13 @@ def usable_edges(graph) -> np.ndarray:
     return keep[source] & keep[target]
 
 
-def road_ids(graph, twins, pair_directions: bool = True) -> np.ndarray:
+def road_ids(graph, twins, pair_directions: bool = True, whole_roads: bool = True) -> np.ndarray:
     """Number the road each edge belongs to.
 
-    A map draws one road as many short edges. A road here is everything between two junctions: a
-    run of edges through nodes where only two pieces meet. Its two directions share a number unless
-    ``pair_directions`` is off. Parallel roads between the same junctions stay separate.
+    A map draws one road as many short edges. With ``whole_roads``, a road is everything between two
+    junctions: a run of edges through nodes where only two pieces meet. Without it, each link between
+    two nodes is a road. Either way its two directions share a number unless ``pair_directions`` is
+    off, and parallel roads between the same junctions stay separate.
     """
     source, target, _ = road_arrays(graph)
     n, edges = graph.node_count, np.arange(len(source))
@@ -83,7 +84,7 @@ def road_ids(graph, twins, pair_directions: bool = True) -> np.ndarray:
     pieces = np.bincount(source[one], minlength=n) + np.bincount(target[one], minlength=n)
 
     # Where only two pieces meet, an edge arriving continues as the one that does not turn back.
-    joint = pieces == 2
+    joint = (pieces == 2) & whole_roads
     first = np.searchsorted(source, target)  # edges are sorted by the node they leave
     arriving = edges[joint[target]]
     a, b = [], []
@@ -103,7 +104,7 @@ def road_ids(graph, twins, pair_directions: bool = True) -> np.ndarray:
 
 
 class RoadClosures:
-    """Draws which edges close in each run, one random number per road.
+    """Draws which edges close in each run, one random number per road, as :func:`road_ids` has them.
 
     With ``pair_directions``, both directions of a road take the larger of their two probabilities,
     as :func:`gravel.stochastic_fragility` does.
@@ -115,8 +116,9 @@ class RoadClosures:
     like: raising a probability only ever closes more.
     """
 
-    def __init__(self, graph, twins, probabilities, pair_directions: bool = True):
-        road = road_ids(graph, twins, pair_directions)
+    def __init__(self, graph, twins, probabilities, pair_directions: bool = True,
+                 whole_roads: bool = True):
+        road = road_ids(graph, twins, pair_directions, whole_roads)
         if pair_directions:
             back = np.where(twins >= 0, twins, np.arange(len(twins)))
             probabilities = np.maximum(probabilities, probabilities[back])
@@ -124,6 +126,8 @@ class RoadClosures:
         self._road, self._chance = road[self._edges], probabilities[self._edges]
         self._roads = int(road.max(initial=-1)) + 1
         self._total = len(road)
+        #: How many roads might close.
+        self.at_risk = len(np.unique(self._road))
 
     def draw(self, seed: int, run: int) -> np.ndarray:
         """True for each edge that closes."""
@@ -150,8 +154,18 @@ class Attached:
                         np.r_[self.distance_m, other.distance_m])
 
 
+def _spot(lat, lon):
+    """One number per point on the globe, the same for points within about a centimeter."""
+    lat, lon = (np.rint(np.asarray(v, float) * 1e7).astype(np.int64) for v in (lat, lon))
+    return lat * 4_000_000_000 + lon
+
+
 class RoadSnapper:
-    """Finds the nearest usable road to each place."""
+    """Finds the nearest usable road to each place.
+
+    A place with the same coordinates as a junction is at that junction, even if another road is
+    drawn straight through the spot.
+    """
 
     def __init__(self, graph):
         source, target, weight = road_arrays(graph)
@@ -159,6 +173,7 @@ class RoadSnapper:
         self._source, self._target = source[self._ids], target[self._ids]
         self._weight = weight[self._ids]
         coords = np.asarray(graph.node_coordinates(), float)
+        self._node_at = _spot(coords[:, 0], coords[:, 1])
         self._roads = Graph.from_coo(
             graph.node_count, self._source.astype(np.uint32), self._target.astype(np.uint32),
             self._weight, coords,
@@ -179,6 +194,14 @@ class RoadSnapper:
             same = (self._target[span] == hit.edge_target) & (self._weight[span] == hit.edge_weight)
             edge[i] = self._ids[span.start + int(np.flatnonzero(same)[0])]
             along[i], distance[i] = hit.t, hit.snap_distance_m
+
+        spot = _spot(lat, lon)
+        for node in np.flatnonzero(np.isin(self._node_at, spot))[::-1]:  # the first listed wins
+            leaving = self._start[node] < self._start[node + 1]
+            here = self._start[node] if leaving else np.flatnonzero(self._target == node)[:1]
+            if np.size(here):  # some usable road meets this junction
+                same = spot == self._node_at[node]
+                edge[same], along[same], distance[same] = self._ids[here], float(not leaving), 0.0
         return Attached(edge, along, distance)
 
 
@@ -187,7 +210,7 @@ class ServiceNetwork:
 
     A place partway along a road splits that road in two, in both directions, and the pieces close
     and slow down with it. So a place on a flooded road is cut off, and two places on the same road
-    can reach each other directly.
+    can reach each other directly while it is open. Places at the same point always can.
     """
 
     def __init__(self, graph, twins, places: Attached, groups: list[np.ndarray],
@@ -242,13 +265,6 @@ class ServiceNetwork:
         self._m = m
         road_from = np.r_[source, a, b[back]]
         road_to = np.r_[target, b, a[back]]
-        # The roads at each start, to tell when someone attached at the same point is cut off.
-        self._starts = np.unique(self.node[np.concatenate(groups)])
-        place_of = np.full(self._nodes, -1, np.int64)
-        place_of[self._starts] = np.arange(len(self._starts))
-        ends = np.r_[place_of[road_from], place_of[road_to]]
-        self._start_road = np.flatnonzero(ends >= 0) % len(road_from)
-        self._start_of_road = ends[ends >= 0]
         self._layouts = {}
         for way in set(outward):
             mine = [k for k, o in enumerate(outward) if o == way]
@@ -278,10 +294,6 @@ class ServiceNetwork:
         weight[self._replaced] = np.inf
 
         times = np.concatenate([weight, pieces])
-        open_start = np.zeros(self._nodes, bool)
-        open_start[self._starts[self._start_of_road[np.isfinite(times[self._start_road])]]] = True
-        stranded = self._starts[~open_start[self._starts]]
-
         at = self.node[wanted]
         time = np.full((len(self._groups), len(wanted)), np.inf)
         nearest = np.full((len(self._groups), len(wanted)), -1, np.int64)
@@ -296,9 +308,6 @@ class ServiceNetwork:
                 found = dijkstra(graph, int(self._roots[k]))
                 time[k] = np.asarray(found.distances)[at]
                 nearest[k] = self._trace(np.asarray(found.predecessors), k, at, join)
-        # Sharing a point with a facility is no help if every road there is closed.
-        cut_off = np.isin(at, stranded)
-        time[:, cut_off], nearest[:, cut_off] = np.inf, -1
         return time, nearest
 
     def removals(self, road: np.ndarray, wanted: np.ndarray):
@@ -314,28 +323,14 @@ class ServiceNetwork:
         times = np.concatenate([weight, self._share * self._weight[self._parent]])
         roads = np.concatenate([road, road[self._parent]])
 
-        # A place at the same point as a facility uses no road, but if a single road serves that
-        # point, closing it cuts the place off.
-        live = np.isfinite(times[self._start_road])
-        serving, start = roads[self._start_road][live], self._start_of_road[live]
-        least = np.full(len(self._starts), np.iinfo(np.int64).max)
-        most = np.full(len(self._starts), -1)
-        np.minimum.at(least, start, serving)
-        np.maximum.at(most, start, serving)
-        only = np.full(self._nodes, -1, np.int64)
-        only[self._starts] = np.where(least == most, most, -1)
-
         at = self.node[wanted]
-        for k, group in enumerate(self._groups):
+        for k in range(len(self._groups)):
             offsets, targets, order, mine = self._layouts[self._outward[k]]
             joins = sum(len(self._groups[j]) for j in mine)
             graph = Graph(offsets, targets, np.concatenate([times, np.zeros(joins)])[order])
             numbers = np.concatenate([roads, np.full(joins, -1)])[order]
             closed, place, time = removal_distances(graph, int(self._roots[k]), numbers, at)
-            alone = np.flatnonzero(np.isin(at, self.node[group]) & (only[at] >= 0))
-            yield (np.r_[closed.astype(np.int64), only[at[alone]]],
-                   np.r_[place.astype(np.int64), alone],
-                   np.r_[time, np.full(len(alone), np.inf)])
+            yield closed.astype(np.int64), place.astype(np.int64), time
 
     def _trace(self, before, k, at, join):
         """Which place each search result came from, by following the paths back to the start."""

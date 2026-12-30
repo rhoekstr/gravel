@@ -140,14 +140,9 @@ def rank_roads(
     spots, groups, here = _attach(
         graph, table, people, services, max_facility_snap_m, max_snap_m)
 
-    edges = np.arange(graph.edge_count)
     twins = np.asarray(
-        FailureSampler(graph, np.zeros(len(edges)), pair_directions=True).twins, np.int64)
-    if whole_roads:
-        road = road_ids(graph, twins)
-    else:
-        road = np.unique(np.where(twins >= 0, np.minimum(twins, edges), edges),
-                         return_inverse=True)[1].reshape(-1)
+        FailureSampler(graph, np.zeros(graph.edge_count), pair_directions=True).twins, np.int64)
+    road = road_ids(graph, twins, whole_roads=bool(whole_roads))
     network = ServiceNetwork(graph, twins, spots, groups, [ways[s] == "from" for s in services])
     wanted = len(table) + here
     time, near = network.search(wanted)

@@ -99,17 +99,17 @@ def test_place_on_a_closed_road_is_cut_off():
 
 @pytest.mark.parametrize("at, roads", [(0.5, [(0, 1)]), (0.0, [(0, 1)]), (2.0, [(1, 2), (2, 3)])])
 @pytest.mark.parametrize("direction", ["to", "from"])
-def test_sharing_a_point_with_a_facility_does_not_help_if_its_roads_close(at, roads, direction):
+def test_people_at_a_facility_are_cut_off_only_if_it_stops_operating(at, roads, direction):
     g = street()
     fs, who = facilities(("same", at), ("far", 5.0)), people((at, 10), (4.0, 10))
-    r = run(g, fs, who, closed=edge_mask(g, *roads), direction=direction)
+    flood = {"closed": edge_mask(g, *roads), "direction": direction}
+    r = run(g, fs, who, **flood)
     assert r.minutes_before["hospital"].tolist() == pytest.approx([0, 10])
+    assert r.minutes_after["hospital"][0].tolist() == pytest.approx([0, 10])
+    assert r.runs_frame()["cut_off"].tolist() == [0]
+    assert r.to_frame()["switched"].tolist() == [0, 0]
+    r = run(g, fs, who, **flood, closed_facilities="same")
     assert r.minutes_after["hospital"][0].tolist() == pytest.approx([np.inf, 10])
-    assert r.runs_frame()["cut_off"].tolist() == [10]
-    # One open road is enough to still be there.
-    if len(roads) > 1:
-        r = run(g, fs, who, closed=edge_mask(g, roads[0]), direction=direction)
-        assert r.minutes_after["hospital"][0, 0] == 0
 
 
 def test_slowdown_stretches_time_but_cuts_nobody_off():
@@ -263,6 +263,35 @@ def test_a_road_closes_as_often_however_finely_it_is_drawn(pieces):
     edges = [e for i in range(pieces) for e in ((i, i + 1, 60.0), (i + 1, i, 60.0))]
     g = make_graph(n, edges, [(35.0, -83.0 + STEP * 5 * i / pieces) for i in range(n)])
     assert cut_off(g, np.full(g.edge_count, 0.3)).mean() == pytest.approx(0.3, abs=0.03)
+
+
+def test_roads_named_by_their_ends_close_on_their_own():
+    # Three blocks in a row, with nothing else at the junctions between them.
+    g, pairs = street(4), [(0, 1), (1, 2), (2, 3)]
+    named = dict(zip(pairs, (0.5, 0.2, 0.4), strict=True))
+    array = sum(edge_mask(g, pair, value=p, default=0.0) for pair, p in named.items())
+    alone, together = 1 - 0.5 * 0.8 * 0.6, 0.5
+    for chance, kw, share in ((named, {}, alone), (array, {}, together),
+                              (named, {"whole_roads": True}, together),
+                              (array, {"whole_roads": False}, alone)):
+        assert cut_off(g, chance, at=3, runs=8000, **kw).mean() == pytest.approx(share, abs=0.02)
+    # Naming the roads is just another way to write the array.
+    np.testing.assert_array_equal(cut_off(g, named, at=3), cut_off(g, array, at=3, whole_roads=False))
+    np.testing.assert_array_equal(cut_off(g, named, at=3, whole_roads=True), cut_off(g, array, at=3))
+
+
+def test_the_summary_says_when_links_close_together():
+    g = street(4)
+    who = facilities(("a", 0)), people((3, 1))
+    chance = {(0, 1): 0.5, (1, 2): 0.5}
+    line = ("Those at risk make up 1 road from junction to junction. Links of one road at equal risk "
+            "close together.")
+    assert run(g, *who, edge_probabilities=chance, whole_roads=True).scenario == (
+        "Of 3 road links: 2 at risk of closing.", line)
+    assert len(run(g, *who, edge_probabilities=chance).scenario) == 1
+    # One link at risk, or nothing left to chance: there is nothing to say.
+    for sure in ({(0, 1): 0.5}, {(0, 1): 1, (1, 2): 1}):
+        assert len(run(g, *who, edge_probabilities=sure, whole_roads=True).scenario) == 1
 
 
 def test_a_junction_starts_a_new_road():
@@ -440,16 +469,8 @@ def _brute(graph, twins, weight, edge, along, sources, goals):
         return [(s[e], part(x, back), part(x, weight[e])),
                 (t[e], part(1 - x, weight[e]), part(1 - x, back))]
 
-    def stranded(i):  # every road that touches the place is closed
-        e, x = edge[i], along[i]
-        node = s[e] if x == 0 else t[e] if x == 1 else None
-        touching = [e, twins[e]] if node is None else np.flatnonzero((s == node) | (t == node))
-        return all(np.isinf(weight[r]) for r in touching if r >= 0)
-
     out = np.full((len(sources), len(goals)), np.inf)
     for a, i in enumerate(sources):
-        if stranded(i):
-            continue
         for b, j in enumerate(goals):
             best = min(leave + d[u, v] + arrive
                        for u, leave, _ in ends(i) for v, _, arrive in ends(j))
@@ -517,6 +538,20 @@ def test_map_fragments_are_not_attached_to():
     s, t, _ = road_arrays(g)
     assert {s[hit.edge[0]], t[hit.edge[0]]} == {0, 1}
     assert hit.distance_m[0] == pytest.approx(100, abs=2)
+
+
+@pytest.mark.parametrize("one_way", [False, True])
+def test_a_place_at_a_junction_is_there_even_if_a_road_is_drawn_through_it(one_way):
+    # A bypass from 0 to 2 is drawn straight over junction 1, which has its own road to 0.
+    roads = [(0, 1, 300.0), (1, 0, 300.0), (0, 2, 1200.0), (2, 0, 1200.0)]
+    g = make_graph(3, [r for r in roads if not one_way or r[0] == 0],
+                   [(35.0, -83.0 + STEP * i) for i in range(3)])
+    who, way = people((1, 10), (0.5, 10)), {"direction": "from"}
+    r = run(g, facilities(("a", 0)), who, **way)
+    assert r.minutes_before["hospital"].tolist() == pytest.approx([5, 2.5])
+    r = run(g, facilities(("a", 0)), who, closed=[(0, 1)], **way)
+    assert np.isinf(r.minutes_after["hospital"][0, 0])
+    assert run(g, facilities(("a", 0)), who, closed=[(0, 2)], **way).runs_frame()["cut_off"][0] == 0
 
 
 def test_one_way_stub_is_not_attached_to():

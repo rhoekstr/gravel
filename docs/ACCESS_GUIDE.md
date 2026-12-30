@@ -1,7 +1,7 @@
-# Who can still reach help?
+# Road closures and emergency access: who can still reach help?
 
-A road closes. Who can no longer get to a hospital, and how much farther does everyone else drive? This guide answers that for
-any area and any kind of service. Every option is in [`REFERENCE.md`](https://github.com/rhoekstr/gravel/blob/main/REFERENCE.md#39-access-to-services-gravelservices).
+Find out how many people lose access to a hospital, fire station or other critical facility when roads flood or close, and which
+road to plow or repair first. This step-by-step guide in Python works for any area and any kind of service. Every option is in [`REFERENCE.md`](https://github.com/rhoekstr/gravel/blob/main/REFERENCE.md#39-access-to-services-gravelservices).
 
 You need three things: a road map, a list of places that provide the service, and where people live.
 
@@ -87,6 +87,10 @@ Any mix of these:
 In a network you listed yourself, name roads by the junctions at their ends: `closed=[(10, 12)]`, `edge_probabilities={(10, 12): 0.5}`
 or `slowdown={(10, 12): 3}`. Both directions are included.
 
+**Which roads close together.** Roads you name each close on their own: with two in a row at 50% each, you get through 25% of the
+time. On a real map, everything from one junction to the next counts as one road, because a map draws a road in many pieces, and
+pieces at equal risk close together. `whole_roads=True` or `False` chooses for yourself.
+
 On a real map, give the first three one value for each piece of road instead. A two-way street has two, one for each direction. The
 map's tags help you build them:
 
@@ -168,7 +172,7 @@ bridges_flood = services.access(
 )
 ```
 
-## 6. Find the roads people depend on
+## 6. Which roads are most critical? Find the ones people depend on
 
 Close every road, one at a time, and rank them by how many people lose the service:
 
@@ -216,6 +220,32 @@ nothing changes, everyone may be on the same side of the limit either way: try a
 For repairs, do the same with `closed`. In a network you listed yourself, use the names of roads by their ends:
 `slowdown={(10, 12): 3, (4, 5): 3}`, leaving one out each time.
 
+### Which road should we keep open?
+
+Before a storm, nobody knows which roads will close, only how likely each one is. So compare the averages. Here is a network you
+listed yourself, with a chance for each road:
+
+```python
+chances = {(0, 4): 0.5, (1, 5): 0.5, (2, 6): 0.5}      # your roads, by the junctions at their ends
+
+def too_far(chances):
+    """How many people are more than 15 minutes from a hospital, or cut off, in each run."""
+    result = services.access(graph, places, people, edge_probabilities=chances,
+                             runs=4000, seed=1, time_limits=[15])
+    runs = result.runs_frame().query("service == 'hospital'")
+    return runs["people"] - runs["within_15_after"]
+
+storm = too_far(chances)
+print(f"{storm.mean():,.0f} people on average, {storm.quantile(0.95):,.0f} in a bad storm")
+
+fewer = {road: storm.mean() - too_far({**chances, road: 0}).mean() for road in chances}
+for road, count in sorted(fewer.items(), key=lambda item: -item[1]):
+    print(f"Keep {road} open: {count:,.0f} fewer people")
+```
+
+The bad storm is the number that 19 runs in 20 do not exceed. Keep the same `seed` throughout, so that luck does not decide the
+order. On a real map, set one road's pieces to 0 instead: `np.where(names == "Main Street", 0, chance)`.
+
 ## 8. Read it carefully
 
 - **"Listed" is not "open".** Nothing here knows whether a hospital is operating or has room. Unless you ask for emergency
@@ -228,7 +258,8 @@ For repairs, do the same with `closed`. In a network you listed yourself, use th
 - **Read minutes added next to people cut off.** Closing more roads can lower the average delay, by removing the longest trips.
 - **Try a second seed before quoting a number.** On large maps a handful of closures can swing the result. If two seeds
   disagree, raise `runs`.
-- **Different roads close independently.** Real floods close neighboring roads together.
+- **Different roads close independently.** Real floods close neighboring roads together. Step 3 says what counts as one road.
+- **People at the same junction as a hospital are already there.** They count as cut off only if the hospital itself closes.
 
 ## Worked examples
 

@@ -146,7 +146,7 @@ So 200 runs take about 10 seconds per service type on the full Buncombe map. No 
 **One draw per road, not per map edge.** The full map of western North Carolina draws a road in about eight pieces on
 average. Drawing each piece separately overstates closures: with every flood zone flooded at once, bridges included, it cut about
 71% of people in the eight counties off from every listed hospital instead of about 67%. So each run draws one number per road, from junction to junction, and compares it with each
-piece's own probability.
+piece's own probability. Roads that someone names by their ends, in a network of their own, are each drawn separately.
 
 **A hospital fails with its road.** A hospital sits partway along a road, so it connects to both ends of it, and those
 connections close when that road closes. Otherwise a flooded hospital driveway would still count as reachable. The same goes for
