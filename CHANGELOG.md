@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- The access guide shows how to choose which road to plow or repair first, and the help for `services.rank_roads` points to it.
+
+### Changed
+- `summary()` of an access result says how often anyone is cut off and how many people that is, and gives the number of people beyond
+  each time limit as well as the share within it. No calculated result changes.
+- It counts the two directions of a road once, as "road links".
+- Example 11 names roads by their ends.
+
 ## [5.2.0] — 2026-12-29
 
 ### Added

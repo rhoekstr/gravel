@@ -9,7 +9,7 @@ pd = pytest.importorskip("pandas")
 
 import gravel  # noqa: E402
 from gravel import services  # noqa: E402
-from gravel.services._access import _weighted_quantile  # noqa: E402
+from gravel.services._access import _share, _weighted_quantile  # noqa: E402
 from gravel.services._network import (  # noqa: E402
     Attached,
     RoadClosures,
@@ -192,9 +192,47 @@ def test_summary_says_what_it_should():
     r = run(g, facilities(("general", 0.5)), people((0.25, 300), (4.5, 700)),
             closed=edge_mask(g, (3, 4)), time_limits=[15])
     text = r.summary()
-    for part in ("hospital: 1,000 people", "cut off: 700 (70.0%)", "within 15 minutes: 30.0%",
+    for part in ("hospital: 1,000 people", "cut off: 700 (70.0%)", "within 15 minutes: 30.0% before, 30.0% after; "
+                 "farther or cut off: 700 people before, 700 after",
+                 "Of 5 road links: 1 closed.",
                  "Test", "not measured traffic"):
         assert part in text, part
+
+
+def test_summary_says_how_often_anyone_is_cut_off():
+    # 700 people beyond a bridge that may close: every run cuts off all of them or nobody.
+    g, who = street(), people((0.25, 300), (4.5, 700))
+    r = run(g, facilities(("general", 0.5)), who, edge_probabilities={(3, 4): 0.3}, runs=200)
+    cut = r.runs_frame()["cut_off"]
+    assert set(cut) == {0, 700}
+    share = (cut > 0).mean()
+    assert f"anyone cut off: in {share:.0%} of runs, and then 700 people on average" in r.summary()
+    # Not said when every run is alike.
+    for chance in (0.3, 0.0):
+        same = run(g, facilities(("general", 0.5)), who, edge_probabilities={(0, 1): chance},
+                   closed=[(3, 4)] if chance else None, runs=20)
+        cut = same.runs_frame()["cut_off"]
+        assert ("anyone cut off" in same.summary()) == (0 < (cut > 0).mean() < 1)
+
+
+@pytest.mark.parametrize("value, text", [(0.004, "under 1%"), (0.01, "1%"), (0.31, "31%"),
+                                         (0.99, "99%"), (0.996, "over 99%")])
+def test_shares_are_never_rounded_to_none_or_all(value, text):
+    assert _share(value) == text
+
+
+def test_the_scenario_counts_a_road_once():
+    g = street()
+    who = facilities(("a", 0.5)), people((1, 1))
+    r = run(g, *who, slowdown={(1, 2): 3, (2, 3): 2, (3, 4): 2}, edge_probabilities={(4, 5): 0.3})
+    assert r.scenario == ("Of 5 road links: 1 at risk of closing, 3 slowed.",)
+    # One direction is enough to count, and two roads side by side are two.
+    s, t, _ = road_arrays(g)
+    assert run(g, *who, closed=(s == 3) & (t == 4)).scenario == ("Of 5 road links: 1 closed.",)
+    double = make_graph(2, [(0, 1, 60), (1, 0, 60), (0, 1, 90), (1, 0, 90)],
+                        [(35.0, -83.0), (35.0, -83.0 + STEP)])
+    assert run(double, facilities(("a", 0.0)), people((1, 1)), closed=[(0, 1)]).scenario == (
+        "Of 2 road links: 2 closed.",)
 
 
 def test_everyone_cut_off_still_summarizes():
@@ -591,7 +629,7 @@ def test_a_hazard_that_touches_nothing_is_mentioned():
     g = street()
     r = run(g, facilities(("a", 0.5)), people((1, 1)), edge_probabilities=np.zeros(g.edge_count),
             closed=edge_mask(g, (3, 4)))
-    assert "Of 10 road edges: 2 closed, 0 at risk of closing." in r.summary()
+    assert "Of 5 road links: 1 closed, 0 at risk of closing." in r.summary()
     assert "edge_probabilities did not affect any road" in r.summary()
 
 

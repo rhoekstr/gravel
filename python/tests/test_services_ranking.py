@@ -9,6 +9,7 @@ pd = pytest.importorskip("pandas")
 
 import gravel  # noqa: E402
 from gravel import services  # noqa: E402
+from gravel.services._access import _edge_array  # noqa: E402
 from gravel.services._network import road_arrays  # noqa: E402
 
 STEP = 0.01  # degrees between junctions
@@ -67,7 +68,9 @@ def test_a_closed_road_can_be_named_by_its_ends(closed):
     g, where, who = simple()
     r = quiet(services.access, g, where, who, closed=closed)
     assert np.isinf(r.minutes_after["hospital"][0]).tolist() == [False, True]
-    assert "2 closed" in r.scenario[0]  # both directions
+    assert r.scenario == ("Of 5 road links: 1 closed.",)
+    both = _edge_array(closed, g, "closed", False, True)
+    assert sorted(zip(*(a[both] for a in road_arrays(g)[:2]), strict=True)) == [(3, 4), (4, 3)]
 
 
 def test_probabilities_and_slowdowns_can_be_named_too():
@@ -239,9 +242,11 @@ def test_pair_directions_may_be_a_number():
     g, where, who = simple()
     for flag in (1, np.True_):
         r = quiet(services.access, g, where, who, closed=[(3, 4)], pair_directions=flag)
-        assert "2 closed" in r.scenario[0]
+        assert "1 closed" in r.scenario[0]
+        assert _edge_array([(3, 4)], g, "closed", False, flag).sum() == 2
     r = quiet(services.access, g, where, who, closed=[(3, 4)], pair_directions=0)
     assert "1 closed" in r.scenario[0]
+    assert _edge_array([(3, 4)], g, "closed", False, 0).sum() == 1
 
 
 def test_whole_roads_join_the_pieces_between_junctions():

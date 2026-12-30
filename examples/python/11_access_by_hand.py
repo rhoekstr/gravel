@@ -52,14 +52,9 @@ def road_map():
         np.array(seconds), np.array(list(WHERE.values())))
 
 
-def on_roads(graph, values, otherwise):
-    """One value per directed edge, from ``{"BF": value}``."""
-    source, target, _ = (np.asarray(v) for v in graph.to_coo())
-    out = np.full(graph.edge_count, otherwise)
-    for (a, b), value in values.items():
-        i, j = JUNCTIONS[a], JUNCTIONS[b]
-        out[((source == i) & (target == j)) | ((source == j) & (target == i))] = value
-    return out
+def road(name):
+    """``"BF"`` as the numbers of its two ends, which is how Gravel names a road."""
+    return JUNCTIONS[name[0]], JUNCTIONS[name[1]]
 
 
 def people():
@@ -83,8 +78,8 @@ def main():
 
     print("2. Two bridges close, and the third takes three times as long. The road to H washes out.")
     flood = {
-        "closed": on_roads(graph, {"AE": True, "BF": True, "GH": True}, False),
-        "slowdown": on_roads(graph, {"CG": 3.0}, 1.0),
+        "closed": [road("AE"), road("BF"), road("GH")],
+        "slowdown": {road("CG"): 3},
     }
     result = services.access(graph, clinics, people(), **flood, time_limits=[10, 20])
     print(minutes(result).to_string(index=False))
@@ -97,7 +92,7 @@ def main():
     print(minutes(result).to_string(index=False), "\n")
 
     print("4. Chance instead of certainty: each bridge has a 50% chance of closing.")
-    chance = on_roads(graph, {"AE": 0.5, "BF": 0.5, "CG": 0.5}, 0.0)
+    chance = {road("AE"): 0.5, road("BF"): 0.5, road("CG"): 0.5}
     result = services.access(graph, clinics, people(), edge_probabilities=chance, runs=4000)
     print(minutes(result).round(2).to_string(index=False))
     print("   The south bank is cut off only if all three close: 0.5 x 0.5 x 0.5 = 12.5%.\n")
