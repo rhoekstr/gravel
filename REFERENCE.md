@@ -4699,13 +4699,13 @@ facility is closed, and with nothing changed, before and after are the same.
 
 | Result | Contents |
 |---|---|
-| `summary()` | What was changed, people cut off, extra minutes, shares within each time limit, then the sources and their ages |
+| `summary()` | What was changed, people cut off, how often anyone is, extra minutes, and who is within each time limit or beyond it, then the sources and their ages |
 | `to_frame()` | One row per place and service |
 | `runs_frame()` | One row per run and service, in people |
 | `facility_frame()` | One row per facility |
 | `facilities`, `origins` | What went in |
 | `runs`, `seed`, `time_limits`, `direction` | The settings used |
-| `scenario` | How many road edges were closed, at risk or slowed, and which facilities closed |
+| `scenario` | How many road links were closed, at risk or slowed, and which facilities closed. A link joins two points of the graph directly, and its two directions count once. |
 | `minutes_before`, `minutes_after` | The minutes themselves, by service: places, and runs × places. Infinite means cut off. |
 | `notes` | Anything that could make the numbers misleading |
 
@@ -4757,6 +4757,9 @@ junctions, and an edge closes when that number is below the edge's own probabili
 - **A place depends on the one road it is attached to.** The Census gives one point per block group, so when that road closes,
   everyone in the block group counts as cut off. Real households are spread over many roads. Treat results for a single block
   group as rough.
+- **An average can describe something that never happens.** If a bridge that serves 270 people closes in 31% of runs, 84 are cut off
+  on average, but it is always 270 or nobody. `summary()` says how often anyone is cut off, and `cut_off` in `to_frame()` gives the
+  chance for each place.
 - **Extra minutes are averages over people who can still get there.** Read them with the number cut off: closing more roads can
   lower the average by removing the longest trips.
 - **Travel times come from the road map's assumed speeds**, with no traffic, turn delays, dispatch time or time to leave the house.
@@ -4784,6 +4787,10 @@ roads = ranking.to_frame()
 
 Roads that cut people off come first, by how many. The rest follow by the total time they add. Each type of service gets its own
 ranking. `edge_fragility` answers a different question, about the network alone, and may put other roads first.
+
+Every other road stays open at its normal speed. To choose which icy road to plow first, or which closed road to repair first, run
+`services.access` once per road with that road cleared:
+[an example](https://github.com/rhoekstr/gravel/blob/main/docs/ACCESS_GUIDE.md#7-choose-which-road-to-plow-or-repair-first).
 
 | Option | Meaning |
 |---|---|

@@ -57,8 +57,8 @@ def test_ten_roads_with_the_north_clinic_only(town):
 def test_ten_roads_in_the_flood(town):
     graph = town.road_map()
     flood = {
-        "closed": town.on_roads(graph, {"AE": True, "BF": True, "GH": True}, False),
-        "slowdown": town.on_roads(graph, {"CG": 3.0}, 1.0),
+        "closed": [town.road("AE"), town.road("BF"), town.road("GH")],
+        "slowdown": {town.road("CG"): 3},
     }
     clinics = _clinics(town)
     assert clinics.rejected["reason"].tolist() == ["no source"]
@@ -74,7 +74,7 @@ def test_ten_roads_in_the_flood(town):
 
 def test_ten_roads_by_chance(town):
     graph = town.road_map()
-    chance = town.on_roads(graph, {"AE": 0.5, "BF": 0.5, "CG": 0.5}, 0.0)
+    chance = {town.road(name): 0.5 for name in ("AE", "BF", "CG")}
     r = services.access(graph, _clinics(town), town.people(), edge_probabilities=chance, runs=8000)
     table = r.to_frame().set_index("id")
     np.testing.assert_allclose(table["cut_off"], [0, 0, 1 / 8, 1 / 8, 1 / 8, 1 / 8], atol=0.012)
@@ -115,8 +115,8 @@ def offline(town, monkeypatch, tmp_path):
                              geometry=[box(-83.021, 35.004, -83.019, 35.006)], crs=4326)
     class Tags:  # the flooded road is a bridge called Main Street
         def get(self, key):
-            graph = town.road_map()
-            on = town.on_roads(graph, {"BF": True}, False)
+            source, target, _ = town.road_map().to_coo()
+            on = [{a, b} == set(town.road("BF")) for a, b in zip(source, target, strict=True)]
             values = {"bridge": ("yes", ""), "name": ("Main Street", ""),
                       "highway": ("primary", "residential")}[key]
             return [values[0] if hit else values[1] for hit in on]
@@ -171,13 +171,13 @@ def test_a_place_at_a_junction_needs_every_road_there_closed(town):
     graph, clinic = town.road_map(), services.Facilities.from_records(
         [{"id": "b", "lat": 35.01, "lon": -83.02}], service="clinic", source="x", date="2026-01-01")
     for shut, minutes in ((["BF"], 15), (["EF", "FG"], 5), (["BF", "EF", "FG"], np.inf)):
-        closed = town.on_roads(graph, dict.fromkeys(shut, True), False)
+        closed = [town.road(name) for name in shut]
         result = services.access(graph, clinic, town.people(), closed=closed)
         at_f = result.minutes_after["clinic"][0][list(town.PEOPLE).index("F")]
         assert at_f == pytest.approx(minutes)
 
 
-def test_the_guide_runs(offline):
+def test_the_guide_runs(offline, capsys):
     code = _samples((ROOT / "docs/ACCESS_GUIDE.md").read_text(encoding="utf-8"))
     # The correction in the guide is for a real hospital, far outside the ten-road town.
     code = code.replace("35.19275, -83.35977", "35.01, -83.02")
@@ -187,6 +187,10 @@ def test_the_guide_runs(offline):
     assert len(out["worst"]) == 6 and out["bridges_flood"].runs == 200
     assert out["ranking"].roads == 7 and out["roads"]["name"].isin(["Main Street", ""]).all()
     assert out["closed"].sum() == 2 and set(out["slowdown"]) == {1.2, 1.5}
+    # Main Street is the bridge from B to F, and 200 people live at F: 15 minutes icy, 5 plowed.
+    # The 100 at A and the 100 at E are within 10 minutes either way.
+    assert out["now"] == 200 and out["gain"] == {"Main Street": 200, "Mill Road": 0}
+    assert "Plow Main Street: 200 more people within 10 minutes" in capsys.readouterr().out
     # The only flooded road is a bridge, so it closes in the second run of the guide and not the first.
     assert not (out["chance"] > 0).any()
     flooded = out["bridges_flood"].minutes_after["hospital"]

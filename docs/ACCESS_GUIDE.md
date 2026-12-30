@@ -190,13 +190,41 @@ closer at one road, pass it back: `services.access(graph, places, people, closed
 This counts people who need a service. `gravel.edge_fragility` ranks roads by the network alone, and the two can put different roads
 first.
 
-## 7. Read it carefully
+## 7. Choose which road to plow or repair first
+
+`rank_roads` closes roads that are open. After a storm the question is the other way around: several roads are icy, and a plow can
+clear one. So clear each in turn, and see how many more people a fire engine reaches in time:
+
+```python
+names = np.array(tags.get("name"))
+icy = ["Main Street", "Mill Road"]               # each takes three times as long
+
+def in_time(slow):
+    result = services.access(graph, places, people, time_limits=[10],
+                             slowdown=np.where(np.isin(names, slow), 3, 1))
+    return result.runs_frame().set_index("service")["within_10_after"]["fire_station"]
+
+now = in_time(icy)
+gain = {road: in_time([r for r in icy if r != road]) - now for road in icy}
+for road, more in sorted(gain.items(), key=lambda item: -item[1]):
+    print(f"Plow {road}: {more:,.0f} more people within 10 minutes of an engine")
+```
+
+For the second road, take the first off the list and run it again, because clearing one can change what the next is worth. If
+nothing changes, everyone may be on the same side of the limit either way: try another limit, or compare `time_ratio`.
+
+For repairs, do the same with `closed`. In a network you listed yourself, use the names of roads by their ends:
+`slowdown={(10, 12): 3, (4, 5): 3}`, leaving one out each time.
+
+## 8. Read it carefully
 
 - **"Listed" is not "open".** Nothing here knows whether a hospital is operating or has room. Unless you ask for emergency
   departments only (step 2), the list also includes hospitals without one.
 - **Travel times are assumed speeds by type of road**, with no traffic, no dispatch time and nobody out on another call.
 - **People are 2020 Census counts at one point per block group**, roughly 1,000 to 1,500 people. If the road at that point
   closes, all of them count as cut off. Trust totals more than any single place.
+- **An average can hide all or nothing.** If one bridge might close, the average number cut off may never happen in any run. The
+  summary says how often anyone is cut off, and how many people that is.
 - **Read minutes added next to people cut off.** Closing more roads can lower the average delay, by removing the longest trips.
 - **Try a second seed before quoting a number.** On large maps a handful of closures can swing the result. If two seeds
   disagree, raise `runs`.

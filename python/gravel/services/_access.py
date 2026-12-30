@@ -47,7 +47,8 @@ class AccessResult:
     minutes_after: dict[str, np.ndarray]
     #: Anything that could make the numbers misleading.
     notes: tuple[str, ...]
-    #: What was changed, in words: how many roads, and which facilities.
+    #: What was changed, in words: how many road links, and which facilities. A link joins two
+    #: points of the graph directly, and its two directions count once.
     scenario: tuple[str, ...]
     _nearest_before: dict[str, np.ndarray]
     _nearest_after: dict[str, np.ndarray]
@@ -173,6 +174,10 @@ class AccessResult:
             lines.append(f"{service}: {people:,.0f} people, {way}")
             if people > 0:
                 lines.append(f"  cut off: {self._count(r['cut_off'], people)}")
+                some = r["cut_off"] > 0
+                if some.any() and not some.all():
+                    lines.append(f"  anyone cut off: in {_share(some.mean())} of runs, and then "
+                                 f"{r['cut_off'][some].mean():,.0f} people on average")
                 if r["added_median"].notna().any():
                     ratio = r["time_ratio"].mean()  # missing if every trip left starts at the door
                     lines.append(
@@ -185,7 +190,8 @@ class AccessResult:
                     was, now = r[f"within_{limit:g}_before"], r[f"within_{limit:g}_after"]
                     lines.append(
                         f"  within {limit:g} minutes: {was.iloc[0] / people:.1%} before, "
-                        f"{now.mean() / people:.1%} after"
+                        f"{now.mean() / people:.1%} after; farther or cut off: "
+                        f"{people - was.iloc[0]:,.0f} people before, {people - now.mean():,.0f} after"
                     )
                 lines.append(f"  nearest one changed: {self._count(r['switched'], people)}")
             stuck = weight[np.isfinite(self._origin_snap_m)
@@ -341,7 +347,7 @@ def access(
             for run, (time, near) in zip(batch, pool.map(one_run, batch), strict=True):
                 after[:, run, here], near_after[:, run, here] = time / 60, near
 
-    scenario, notes = _scenario(closed, chance, slowdown, table, shut, spots.ok)
+    scenario, notes = _scenario(closed, chance, slowdown, twins, table, shut, spots.ok)
     notes += _map_notes(
         graph, table, people, services, groups, near_before, spots, max_facility_snap_m)
     for note, serious in notes:
@@ -505,9 +511,14 @@ def _directions(direction, services) -> dict[str, str]:
     return ways
 
 
-def _scenario(closed, chance, slowdown, table, shut, placed):
-    """What was changed, in words, and notes on changes that had no effect."""
+def _scenario(closed, chance, slowdown, twins, table, shut, placed):
+    """What was changed, in words, and notes on changes that had no effect.
+
+    The two directions of a road count once.
+    """
     lines, notes = [], []
+    edges = np.arange(len(twins))
+    link = np.where(twins >= 0, np.minimum(twins, edges), edges)
     given = [
         (name, what, touched)
         for name, what, touched in (
@@ -517,8 +528,8 @@ def _scenario(closed, chance, slowdown, table, shut, placed):
         ) if touched is not None
     ]
     if given:
-        lines.append(f"Of {given[0][2].size:,} road edges: " + ", ".join(
-            f"{touched.sum():,} {what}" for _, what, touched in given) + ".")
+        lines.append(f"Of {np.unique(link).size:,} road links: " + ", ".join(
+            f"{np.unique(link[touched]).size:,} {what}" for _, what, touched in given) + ".")
         idle = [name for name, _, touched in given if not touched.any()]
         if idle:
             notes.append((f"{' and '.join(idle)} did not affect any road. If that is unexpected, "
@@ -632,6 +643,13 @@ def _map_edge_notes(graph, table, people, services, groups, nearest, max_snap_m)
                     "list. If the map shows every road there is, this does not matter.",
                     False))
     return notes
+
+
+def _share(value: float) -> str:
+    """A share strictly between 0 and 1 as a whole percentage, never rounded to 0% or 100%."""
+    if value < 0.01:
+        return "under 1%"
+    return "over 99%" if value > 0.99 else f"{value:.0%}"
 
 
 def _weighted_quantile(values, weight, q: float) -> float:

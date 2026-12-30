@@ -110,6 +110,10 @@ def rank_roads(
     Each type of service gets its own ranking. ``gravel.edge_fragility`` ranks roads by the network
     alone, without people or services.
 
+    Every other road stays open at its normal speed, so this does not say which slowed or closed road
+    to clear first. For that, call :func:`access` once per road with that road cleared, and compare.
+    The access guide has an example.
+
     A road is each link between two points of the graph, in both directions, which suits a network
     you listed yourself. A map such as OpenStreetMap draws one road as many short links, so use
     ``whole_roads=True`` there: everything from one junction to the next closes together and has one
