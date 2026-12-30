@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.3.0] — 2026-12-30
+
+Results for full road maps with one value per edge stay the same. They can change where you name roads by their ends, as described here.
+
+### Changed
+- **Roads named by their ends each close on their own.** `services.access(edge_probabilities={(0, 1): 0.5, (1, 2): 0.5})` used one
+  random number for roads that meet where nothing else joins, so it counted too few closures. An array still closes whole roads,
+  from one junction to the next. The new `whole_roads` option chooses either way, and the summary says when links close together.
+- **People at the same point as a facility are never cut off from it** while it operates, in `services.access` and
+  `services.rank_roads`.
+
+### Added
+- The access guide shows how to choose which road to keep open when closures are a matter of chance, and how to give a figure for a
+  bad storm.
+
+### Fixed
+- A place with the same coordinates as a junction is attached to that junction, even if another road is drawn straight through it.
+
 ## [5.2.1] — 2026-12-30
 
 ### Added

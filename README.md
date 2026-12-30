@@ -1,6 +1,6 @@
 # Gravel
 
-**Fast road network fragility analysis at scale.**
+**When roads flood or close, who gets cut off, and which roads matter most?**
 
 **[Documentation](https://rhoekstr.github.io/gravel/)** · **[Project page](https://awrylabs.com/gravel.html)**, with maps and a flood demo
 
@@ -9,7 +9,8 @@
 [![C++20](https://img.shields.io/badge/C++-20-orange.svg)](https://en.cppreference.com/w/cpp/20)
 
 Gravel is a free Python and C++ library that finds the weak points in a road network: which roads matter most, who loses access to a
-hospital when roads flood or close, and how much longer every other trip gets. Use OpenStreetMap or your own list of roads.
+hospital when roads flood or close, and how much longer every other trip gets. Use OpenStreetMap or your own list of roads. It's for anyone planning for floods, snow,
+landslides or road closures who can run a little Python.
 
 ```bash
 pip install "gravel-fragility[datasets]"
@@ -347,7 +348,7 @@ If you use Gravel in academic work, please cite:
   title = {Gravel: Fast Road Network Fragility Analysis},
   year = {2026},
   url = {https://github.com/rhoekstr/gravel},
-  version = {5.2.1}
+  version = {5.3.0}
 }
 ```
 
