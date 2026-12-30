@@ -33,6 +33,17 @@ Grouped group_by(const std::vector<uint32_t>& key, size_t groups) {
     return g;
 }
 
+/// What one thread needs. ``fresh`` and ``cut`` are per node, and reset after each group.
+struct Workspace {
+    using Entry = std::pair<Weight, NodeID>;
+    std::vector<Weight> fresh;
+    std::vector<uint8_t> cut;
+    std::vector<std::pair<uint32_t, Weight>> changes;  // (target, distance)
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
+
+    explicit Workspace(NodeID n) : fresh(n, INF_WEIGHT), cut(n, 0) {}
+};
+
 }  // namespace
 
 RemovalDistances removal_distances(const ArrayGraph& graph, NodeID source,
@@ -152,62 +163,65 @@ RemovalDistances removal_distances(const ArrayGraph& graph, NodeID source,
     result.distance.resize(result_start.back());
     const auto count = static_cast<int64_t>(wanted.size());
 
-    #pragma omp parallel if(count > 1)
-    {
-        std::vector<Weight> fresh(n, INF_WEIGHT);
-        std::vector<uint8_t> cut(n, 0);
-        std::vector<std::pair<uint32_t, Weight>> changes;  // (target, distance)
-        using Entry = std::pair<Weight, NodeID>;
-        std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
+    // One group, start to finish. Kept out of the parallel region, where MSVC's OpenMP 2.0 may share
+    // variables that a loop or a structured binding declares.
+    const auto remove_group = [&](size_t s, Workspace& work) {
+        auto& fresh = work.fresh;
+        auto& cut = work.cut;
+        auto& changes = work.changes;
+        auto& queue = work.queue;
+        const uint32_t group = wanted[s];
 
-        #pragma omp for schedule(dynamic)
-        for (int64_t s = 0; s < count; ++s) {
-            const uint32_t group = wanted[s];
+        const std::span beyond(ranges.data() + range_start[s], ranges.data() + range_start[s + 1]);
+        for (auto [from, to] : beyond)
+            for (uint32_t p = from; p < to; ++p) cut[order[p]] = 1;
 
-            const std::span beyond(ranges.data() + range_start[s], ranges.data() + range_start[s + 1]);
-            for (auto [from, to] : beyond)
-                for (uint32_t p = from; p < to; ++p) cut[order[p]] = 1;
-
-            // Come back in from the nodes whose distance stands, then spread.
-            for (auto [from, to] : beyond)
-                for (uint32_t p = from; p < to; ++p) {
-                    const NodeID v = order[p];
-                    for (uint32_t i = incoming.offsets[v]; i < incoming.offsets[v + 1]; ++i) {
-                        const uint32_t e = incoming.items[i];
-                        if (edge_group[e] == group || cut[tail[e]]) continue;
-                        fresh[v] = std::min(fresh[v], dist[tail[e]] + weights[e]);
-                    }
-                    if (fresh[v] != INF_WEIGHT) queue.emplace(fresh[v], v);
+        // Come back in from the nodes whose distance stands, then spread.
+        for (auto [from, to] : beyond)
+            for (uint32_t p = from; p < to; ++p) {
+                const NodeID v = order[p];
+                for (uint32_t i = incoming.offsets[v]; i < incoming.offsets[v + 1]; ++i) {
+                    const uint32_t e = incoming.items[i];
+                    if (edge_group[e] == group || cut[tail[e]]) continue;
+                    fresh[v] = std::min(fresh[v], dist[tail[e]] + weights[e]);
                 }
-            while (!queue.empty()) {
-                const auto [d, u] = queue.top();
-                queue.pop();
-                if (d > fresh[u]) continue;
-                for (uint32_t e = offsets[u]; e < offsets[u + 1]; ++e) {
-                    const NodeID v = heads[e];
-                    if (!cut[v] || edge_group[e] == group || !(d + weights[e] < fresh[v])) continue;
-                    fresh[v] = d + weights[e];
-                    queue.emplace(fresh[v], v);
-                }
+                if (fresh[v] != INF_WEIGHT) queue.emplace(fresh[v], v);
             }
-
-            changes.clear();
-            for (auto [from, to] : beyond) {
-                for (auto i = first_place(from), end = first_place(to); i < end; ++i)
-                    changes.emplace_back(places[i].second, fresh[order[places[i].first]]);
-                for (uint32_t p = from; p < to; ++p) {
-                    cut[order[p]] = 0;
-                    fresh[order[p]] = INF_WEIGHT;
-                }
-            }
-            std::sort(changes.begin(), changes.end());
-            size_t at = result_start[s];
-            for (const auto& [target, distance] : changes) {
-                result.group[at] = group;
-                result.target[at] = target;
-                result.distance[at++] = distance;
+        while (!queue.empty()) {
+            const auto [d, u] = queue.top();
+            queue.pop();
+            if (d > fresh[u]) continue;
+            for (uint32_t e = offsets[u]; e < offsets[u + 1]; ++e) {
+                const NodeID v = heads[e];
+                if (!cut[v] || edge_group[e] == group || !(d + weights[e] < fresh[v])) continue;
+                fresh[v] = d + weights[e];
+                queue.emplace(fresh[v], v);
             }
         }
+
+        changes.clear();
+        for (auto [from, to] : beyond) {
+            for (auto i = first_place(from), end = first_place(to); i < end; ++i)
+                changes.emplace_back(places[i].second, fresh[order[places[i].first]]);
+            for (uint32_t p = from; p < to; ++p) {
+                cut[order[p]] = 0;
+                fresh[order[p]] = INF_WEIGHT;
+            }
+        }
+        std::sort(changes.begin(), changes.end());
+        size_t at = result_start[s];
+        for (const auto& [target, distance] : changes) {
+            result.group[at] = group;
+            result.target[at] = target;
+            result.distance[at++] = distance;
+        }
+    };
+
+    #pragma omp parallel if(count > 1)
+    {
+        Workspace work(n);
+        #pragma omp for schedule(dynamic)
+        for (int64_t s = 0; s < count; ++s) remove_group(static_cast<size_t>(s), work);
     }
     return result;
 }
