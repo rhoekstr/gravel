@@ -385,6 +385,29 @@ Python: `gravel.dijkstra(graph, source)` returns a `DijkstraResult` with numpy `
 | `dijkstra_pair(graph, s, t)` | Single-pair, stops when `t` is settled. | O((V+E) log V) worst case |
 | `reconstruct_path(result, s, t)` | Node path from a `DijkstraResult`; empty if unreachable. | O(path_length) |
 
+#### Distances with edges removed (`gravel/core/removal_distances.h`)
+
+Removes groups of edges, one group at a time, and gives the new distance from one source to each target.
+
+```cpp
+struct RemovalDistances {               // one entry per group and target it affects
+    std::vector<uint32_t> group;
+    std::vector<uint32_t> target;       // index into targets
+    std::vector<Weight>   distance;     // INF_WEIGHT if cut off
+};
+
+RemovalDistances removal_distances(const ArrayGraph& graph, NodeID source,
+                                   const std::vector<uint32_t>& edge_group,   // per CSR edge, or NO_GROUP
+                                   const std::vector<NodeID>& targets);
+```
+
+A target that is not listed for a group keeps its distance. After one search of the whole graph, each group only searches the part of
+the graph beyond it. Parallelized with OpenMP over groups, with the same result at any thread count. The result
+takes 16 bytes per entry.
+
+Python: `gravel.removal_distances(graph, source, edge_group, targets)` returns the three as numpy arrays. Edges with a negative
+number are never removed.
+
 ---
 
 ## 4. Route Fragility
@@ -473,7 +496,7 @@ std::vector<FragilityResult> batch_fragility(
 
 ### Whole-Graph Edge Fragility
 
-Defined in `gravel/fragility/edge_fragility.h`. Generalizes `route_fragility` from a single s-t path to **every edge in the graph**: for each edge, how much the shortest path between its endpoints inflates when the edge is removed (the path-inflation ratio), and — for genuine single points of failure (bridges) — how many nodes it strands. This is the caller to reach for when coloring or ranking a whole network by edge criticality (e.g. every branch of a transmission grid), not just the edges along one route.
+Defined in `gravel/fragility/edge_fragility.h`. Generalizes `route_fragility` from a single s-t path to **every edge in the graph**: for each edge, how much the shortest path between its endpoints inflates when the edge is removed (the path-inflation ratio), and — for genuine single points of failure (bridges) — how many nodes it strands, counting the smaller side of the split. Every node counts the same; to rank roads by the people who lose a service, see [`services.rank_roads`](#395-ranking-roads-servicesrank_roads). This is the caller to reach for when coloring or ranking a whole network by edge criticality (e.g. every branch of a transmission grid), not just the edges along one route.
 
 ```cpp
 struct EdgeFragilityConfig {
@@ -484,7 +507,7 @@ struct EdgeFragilityConfig {
 struct EdgeFragilityResult {
     std::vector<double>   fragility_ratio;       // replacement / primary (>= 1; INF if bridge)
     std::vector<Weight>   replacement_distance;  // endpoint distance with the edge removed (INF if bridge)
-    std::vector<uint32_t> stranded_count;        // nodes disconnected if the edge fails (0 if not a bridge)
+    std::vector<uint32_t> stranded_count;        // nodes on the smaller side if the edge fails (0 if not a bridge)
     std::vector<uint8_t>  is_bridge;             // 1 if removing the edge disconnects its endpoints
 };
 
@@ -503,7 +526,7 @@ All four arrays are in **CSR edge order**, aligned with `Graph::to_coo()` — on
 
 **Parallelism:** OpenMP-parallelized over undirected edges (one `BlockedCHQuery` per thread).
 **Config:** `compute_ratio = false` skips all CH queries (bridge/stranded only, O(V+E)); `compute_stranded = false` drops cut sizes. Bridge classification is always computed.
-**Example:** [`16_which_road_matters_most.py`](https://github.com/rhoekstr/gravel/blob/main/examples/python/16_which_road_matters_most.py) ranks every road in Python and checks the answer.
+**Example:** [`16_which_road_matters_most.py`](https://github.com/rhoekstr/gravel/blob/main/examples/python/16_which_road_matters_most.py) ranks every road in Python, by junctions and by people, and checks the answers.
 **Guidance:** On meshed networks the ratio is the informative signal; on near-radial networks (where most edges are bridges) the stranded count is.
 
 ### ShortcutIndex
@@ -4635,7 +4658,7 @@ result = services.access(
     graph,
     us.facilities(area, services=["hospital", "fire_station"]),
     us.population(area),
-    edge_probabilities=chance_of_closing,      # one value per directed edge
+    edge_probabilities=chance_of_closing,      # 0 to 1
     slowdown=times_longer,                     # 1 = normal, 3 = takes three times as long
     time_limits=[15, 30, 60],                  # minutes
     runs=200, seed=1,
@@ -4646,22 +4669,26 @@ print(result.summary())
 Each type of service is analyzed on its own. Trips start or end partway along a road, exactly where the place meets it. If that road
 closes, the place is cut off. A place exactly at a junction is cut off only if every road there closes.
 
-**Road arrays follow the graph's order.** `closed`, `edge_probabilities` and `slowdown` have one value per directed edge in
-`graph.to_coo()` order, not the order in which you listed the roads. Find each road by its ends:
+**Two ways to say which roads.** Name them by the junctions at their ends: a list of pairs for `closed`, and a dict for the other two.
+A pair covers both directions, unless `pair_directions` is off, and every road that joins those two points directly. A pair with no
+road is an error.
 
 ```python
-source, target, _ = graph.to_coo()
-closed = ((source == 0) & (target == 1)) | ((source == 1) & (target == 0))    # both directions of road 0-1
+closed = [(0, 1), (2, 3)]
+chance_of_closing = {(0, 1): 0.5}              # every other road stays open
+times_longer = {(0, 1): 3}
 ```
+
+Or give an array with one value per directed edge. Arrays follow `graph.to_coo()`, not the order in which you listed the roads.
 
 **To check a result:** no trip gets shorter when a road closes or slows, a place is cut off only when every route to every open
 facility is closed, and with nothing changed, before and after are the same.
 
 | Option | Meaning |
 |---|---|
-| `closed` | True where a road is closed in every run |
-| `edge_probabilities` | Chance that each edge closes. Drawn once per road in each run; see below. |
-| `slowdown` | How many times longer each road takes, 1 or more. The road stays open. |
+| `closed` | Roads closed in every run: `[(10, 12)]`, or True/False per edge |
+| `edge_probabilities` | Chance that each edge closes: `{(10, 12): 0.5}`, or one value per edge. Drawn once per road in each run; see below. |
+| `slowdown` | How many times longer each road takes, 1 or more: `{(10, 12): 3}`, or one value per edge. The road stays open. |
 | `closed_facilities` | Id or ids of facilities that stop operating |
 | `runs`, `seed` | 100 and 42 by default. Used only when `edge_probabilities` leaves something to chance; otherwise there is one run. The same seed gives each road the same random numbers in every scenario. |
 | `time_limits` | Minutes, for the "within 30 minutes" shares. 15, 30 and 60 by default. |
@@ -4739,3 +4766,55 @@ junctions, and an edge closes when that number is below the edge's own probabili
   believable.
 - Map fragments with fewer than 100 map points, about a dozen roads, and one-way dead ends are never used to attach a place.
 - Do not use a simplified graph: removing or merging roads changes which ones a trip depends on.
+
+### 39.5 Ranking roads (`services.rank_roads`)
+
+Closes every road, one at a time, and ranks them by the people who lose access to a service.
+
+```python
+ranking = services.rank_roads(
+    graph,
+    us.facilities(area, services=["hospital"]),
+    us.population(area),
+    whole_roads=True,                          # for a map; leave it out for a network you listed yourself
+)
+print(ranking.summary())
+roads = ranking.to_frame()
+```
+
+Roads that cut people off come first, by how many. The rest follow by the total time they add. Each type of service gets its own
+ranking. `edge_fragility` answers a different question, about the network alone, and may put other roads first.
+
+| Option | Meaning |
+|---|---|
+| `whole_roads` | Off: each link between two points of the graph is a road, in both directions. On: everything from one junction to the next is one road, as in `services.access`. |
+| `direction`, `max_snap_m`, `max_facility_snap_m` | As in `services.access` |
+
+| Result | Contents |
+|---|---|
+| `summary(most=5)` | For each service, the top roads that cut people off and the top roads by total time added, then the sources and their ages |
+| `to_frame()` | One row per service and road that affects anyone, most important first |
+| `closed(road)` | The edges of that road, ready for `services.access(closed=...)` |
+| `roads`, `people` | How many roads were compared, and how many people can reach each service with every road open |
+| `facilities`, `origins`, `direction`, `notes` | As in `services.access` |
+
+| `to_frame()` column | Meaning |
+|---|---|
+| `road` | Its number, for `closed(road)` |
+| `source`, `target` | The points at its ends. With `whole_roads`, the ends of its most central piece. |
+| `cut_off`, `places_cut_off` | People who can no longer reach the service, and how many places they live in |
+| `delayed`, `minutes_added` | How many others take longer, and by how much on average |
+| `person_minutes` | The total time added |
+| `lat`, `lon` | Halfway between `source` and `target` |
+| `edge` | That piece's place in `graph.to_coo()`, for looking up its name in the map's tags |
+
+Each row gives the same numbers as `services.access` with that road closed. Only roads on somebody's quickest route can matter, and
+closing one only changes trips beyond it, so ranking all 330,000 roads of a western North Carolina map takes about 10 seconds. The
+C++ routine underneath is `removal_distances`.
+
+**On a map with US Census data, look at the time added too.** The Census puts about 1,000 people or more at one point, so roads that cut
+people off are often just the small street that point falls on. In eight western North Carolina counties, all 722 roads that cut
+anyone off from a hospital cut off a single point. Roads that many places share usually have a way around, and `person_minutes`
+shows those: `roads.nlargest(10, "person_minutes")`.
+
+With `whole_roads`, several roads in a row often tie, because a long road with side streets is many roads from junction to junction.

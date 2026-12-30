@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .._gravel import Coord, Graph, Snapper, dijkstra
+from .._gravel import Coord, Graph, Snapper, dijkstra, removal_distances
 
 _SMALL_FRAGMENT = 100  # nodes; pieces of map smaller than this are drawing gaps, not places
 _AT_NODE = 1e-6        # a place this close to the end of a road (as a share of it) is at the junction
@@ -300,6 +300,42 @@ class ServiceNetwork:
         cut_off = np.isin(at, stranded)
         time[:, cut_off], nearest[:, cut_off] = np.inf, -1
         return time, nearest
+
+    def removals(self, road: np.ndarray, wanted: np.ndarray):
+        """What closing each road on its own does, for each search.
+
+        ``road`` numbers the road that each edge of the original graph belongs to. Yields
+        ``(road, position in wanted, time)`` arrays per search, with an entry wherever the shortest
+        path used the road: the new time, infinite if cut off. Everything else is unchanged. Gives
+        the same times as :meth:`search` with that road closed.
+        """
+        weight = self._weight.copy()
+        weight[self._replaced] = np.inf
+        times = np.concatenate([weight, self._share * self._weight[self._parent]])
+        roads = np.concatenate([road, road[self._parent]])
+
+        # A place at the same point as a facility uses no road, but if a single road serves that
+        # point, closing it cuts the place off.
+        live = np.isfinite(times[self._start_road])
+        serving, start = roads[self._start_road][live], self._start_of_road[live]
+        least = np.full(len(self._starts), np.iinfo(np.int64).max)
+        most = np.full(len(self._starts), -1)
+        np.minimum.at(least, start, serving)
+        np.maximum.at(most, start, serving)
+        only = np.full(self._nodes, -1, np.int64)
+        only[self._starts] = np.where(least == most, most, -1)
+
+        at = self.node[wanted]
+        for k, group in enumerate(self._groups):
+            offsets, targets, order, mine = self._layouts[self._outward[k]]
+            joins = sum(len(self._groups[j]) for j in mine)
+            graph = Graph(offsets, targets, np.concatenate([times, np.zeros(joins)])[order])
+            numbers = np.concatenate([roads, np.full(joins, -1)])[order]
+            closed, place, time = removal_distances(graph, int(self._roots[k]), numbers, at)
+            alone = np.flatnonzero(np.isin(at, self.node[group]) & (only[at] >= 0))
+            yield (np.r_[closed.astype(np.int64), only[at[alone]]],
+                   np.r_[place.astype(np.int64), alone],
+                   np.r_[time, np.full(len(alone), np.inf)])
 
     def _trace(self, before, k, at, join):
         """Which place each search result came from, by following the paths back to the start."""

@@ -43,6 +43,15 @@ TEST_CASE("FailureSampler: matches stochastic_fragility run for run", "[failure_
     }
 }
 
+TEST_CASE("FailureSampler: equal probabilities pair when the directions take different times",
+          "[failure_sampler]") {
+    // Two roads 0-1 that take 600 one way and 300 the other. CSR: 0->1, 0->1, 1->0, 1->0.
+    const ArrayGraph g(2, std::vector<Edge>{{0, 1, 600}, {0, 1, 600}, {1, 0, 300}, {1, 0, 400}});
+    CHECK(FailureSampler(g, {0, 1, 1, 0}).twins() == std::vector<EdgeID>{3, 2, 1, 0});
+    CHECK(FailureSampler(g, {1, 0, 1, 0}).twins() == std::vector<EdgeID>{2, 3, 0, 1});
+    CHECK(FailureSampler(g, {0, 0, 0, 0}).twins() == std::vector<EdgeID>{2, 3, 0, 1});
+}
+
 TEST_CASE("FailureSampler: twins are mutual and join opposite ends", "[failure_sampler]") {
     // Two-way 0-1, one-way 1->2, a self-loop on 2, and parallel two-way roads 2-3.
     const ArrayGraph g(4, {{0, 1, 1.0}, {1, 0, 1.0}, {1, 2, 1.0}, {2, 2, 1.0}, {2, 3, 1.0},

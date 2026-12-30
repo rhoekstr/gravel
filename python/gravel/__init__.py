@@ -221,6 +221,7 @@ from ._gravel import (  # noqa: E402
     precompute_landmarks,
     progressive_fragility,
     reconstruct_path,
+    removal_distances,
     route_fragility,
     route_to_geojson,
     save_elevation,
@@ -287,7 +288,7 @@ from . import (  # noqa: E402
 )
 from .datasets._hazard import hazard_edge_probabilities  # noqa: E402
 
-__version__ = "5.1.0"
+__version__ = "5.2.0"
 
 __all__ = [
     # Feature flags
@@ -297,6 +298,7 @@ __all__ = [
     "build_ch", "build_ch_with_config", "CHBuildConfig",
     "make_grid_graph", "make_random_graph", "make_tree_with_bridges",
     "dijkstra_pair", "dijkstra", "DijkstraResult", "reconstruct_path",
+    "removal_distances",
     "outgoing_edges",
     # Validation
     "ValidationReport", "validate",

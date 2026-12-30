@@ -24,6 +24,7 @@ COMES_TO_PEOPLE = frozenset({"ambulance", "fire_station", "police"})
 _FAR_M = 500  # places attached to a road farther away than this are mentioned in the notes
 _SPEED_KMH = (5, 250)  # a map whose typical road is outside this is probably not in seconds
 _MAX_RESULT_BYTES = 32e9
+_PAIRS = "{}: name each road by the numbers of its two ends, such as (10, 12)"
 
 
 @dataclass(frozen=True, repr=False, eq=False)
@@ -240,19 +241,23 @@ def access(
     ``gravel.datasets.osm.load`` gives. Use the full road map, not a simplified one, and make both
     the map and the facility list larger than the area you are studying.
 
-    What goes wrong is any mix of the following. Arrays have one value per directed edge, in
-    ``graph.to_coo()`` order. That is the graph's own order, not the order in which you listed the
-    roads for ``Graph.from_coo``, so find each road by its ends in ``to_coo()``.
+    What goes wrong is any mix of the following. Name roads by the junctions at their ends, or give
+    an array with one value per directed edge.
 
-    - ``closed``: True where a road is closed in every run.
-    - ``edge_probabilities``: the chance that each edge closes, drawn afresh in each of ``runs``
-      runs. One random number is drawn per road, from junction to junction, so pieces of a road at
-      equal risk close together however many pieces the map draws it in. The two directions of a
-      road close together, at the larger of their two probabilities, unless ``pair_directions`` is
-      off. The same ``seed`` gives each road the
-      same numbers whatever the probabilities, so scenarios can be compared run by run.
-    - ``slowdown``: how many times longer each road takes, 1 or more. Roads that slow stay open.
+    - ``closed``: roads closed in every run, as ``[(10, 12), (3, 4)]`` or True/False per edge.
+    - ``edge_probabilities``: the chance that each edge closes, as ``{(10, 12): 0.5}`` or per edge,
+      drawn afresh in each of ``runs`` runs. One random number is drawn per road, from junction to
+      junction, so pieces of a road at equal risk close together however many pieces the map draws
+      it in. The two directions of a road close together, at the larger of their two probabilities,
+      unless ``pair_directions`` is off. The same ``seed`` gives each road the same numbers whatever
+      the probabilities, so scenarios can be compared run by run.
+    - ``slowdown``: how many times longer each road takes, 1 or more, as ``{(10, 12): 3}`` or per
+      edge. Roads that slow stay open.
     - ``closed_facilities``: ids of facilities that stop operating.
+
+    A pair covers both directions, unless ``pair_directions`` is off, and every road that joins
+    those two points directly. Arrays follow ``graph.to_coo()``, which is the graph's own order, not
+    the order in which you listed the roads for ``Graph.from_coo``.
 
     ``time_limits`` are in minutes. ``direction`` is ``"to"`` when people travel to the service and
     ``"from"`` when it travels to them, for all services or as ``{service: direction}``. By default
@@ -268,12 +273,7 @@ def access(
     one of them is closer to some people than the facility they were matched with, and if the
     graph's weights do not look like seconds.
     """
-    for value, kind, name in ((graph, Graph, "graph"), (facilities, Facilities, "facilities"),
-                              (origins, Population, "origins")):
-        if not isinstance(value, kind):
-            hint = "; pass the first item of what load_with_metadata returns" if (
-                kind is Graph and isinstance(value, tuple)) else ""
-            raise TypeError(f"{name} must be a {kind.__name__}, not {type(value).__name__}{hint}")
+    _check_types(graph, facilities, origins)
     max_snap_m, max_facility_snap_m = float(max_snap_m), float(max_facility_snap_m)
     if isinstance(closed_facilities, str):
         closed_facilities = [closed_facilities]
@@ -282,9 +282,9 @@ def access(
     if np.ndim(time_limits) == 0 and not isinstance(time_limits, Iterable):
         time_limits = [time_limits]
     edges = graph.edge_count
-    closed = _edge_array(closed, edges, "closed", bool)
-    chance = _edge_array(edge_probabilities, edges, "edge_probabilities", float)
-    slowdown = _edge_array(slowdown, edges, "slowdown", float)
+    closed = _edge_array(closed, graph, "closed", False, pair_directions)
+    chance = _edge_array(edge_probabilities, graph, "edge_probabilities", 0.0, pair_directions)
+    slowdown = _edge_array(slowdown, graph, "slowdown", 1.0, pair_directions)
     if slowdown is not None and not (np.isfinite(slowdown).all() and (slowdown >= 1).all()):
         raise ValueError("slowdown must be 1 or more everywhere; use closed for closed roads")
     if int(seed) < 0:
@@ -294,15 +294,7 @@ def access(
         raise ValueError("time_limits must be above zero and finite")
     if int(runs) < 1:
         raise ValueError("runs must be at least 1")
-    if not len(facilities):
-        raise ValueError("the facility list is empty")
-    if not len(origins):
-        raise ValueError("the population list is empty")
-    if not graph.has_coordinates:
-        raise ValueError("the graph has no node coordinates, so places cannot be put on it")
-    unusable = int((~(np.asarray(graph.to_coo()[2]) >= 0)).sum())
-    if unusable:
-        raise ValueError(f"road edges with a negative or missing travel time: {unusable:,}")
+    _check_contents(graph, facilities, origins)
     services = facilities.services
     ways = _directions(direction, services)
 
@@ -310,23 +302,8 @@ def access(
     shut = np.zeros(len(table), bool)
     shut[[facilities._row(i) for i in closed_facilities]] = True
 
-    # One attachment list: facilities first, then people.
-    snapper = RoadSnapper(graph)
-    spots = (snapper.attach(table["lat"], table["lon"], max_facility_snap_m)
-             + snapper.attach(people["lat"], people["lon"], max_snap_m))
-    placed = spots.ok
-    kinds = table["service"].to_numpy(object)
-    groups = [np.flatnonzero((kinds == s) & placed[:len(table)]) for s in services]
-    for service, group in zip(services, groups, strict=True):
-        if not group.size:
-            raise ValueError(
-                f"no {service} is within {max_facility_snap_m:g} m of a road on this map; "
-                "check that the map and the facility list cover the same area"
-            )
-    here = np.flatnonzero(placed[len(table):])
-    if not here.size:
-        raise ValueError(f"nobody in the population list is within {max_snap_m:g} m of a road "
-                         "on this map")
+    spots, groups, here = _attach(
+        graph, table, people, services, max_facility_snap_m, max_snap_m)
 
     random = chance is not None and bool(((chance > 0) & (chance < 1)).any())
     runs = int(runs) if random else 1
@@ -364,20 +341,9 @@ def access(
             for run, (time, near) in zip(batch, pool.map(one_run, batch), strict=True):
                 after[:, run, here], near_after[:, run, here] = time / 60, near
 
-    scenario, notes = _scenario(closed, chance, slowdown, table, shut, placed)
-    notes += _unit_notes(graph) + _service_name_notes(services)
-    notes += _map_edge_notes(
-        graph, table, people, services, groups, near_before, max_facility_snap_m)
-    adrift = int((spots.distance_m[:len(table)] > _FAR_M).sum())
-    if adrift:
-        notes.append((
-            f"facilities placed more than {_FAR_M} m from a road: {adrift:,}. That distance is not "
-            "in the travel time; snap_m in facility_frame() says how far.", False))
-    far = people["population"].to_numpy(float)[spots.distance_m[len(table):] > _FAR_M].sum()
-    if far:
-        notes.append((
-            f"{far:,.0f} people are placed more than {_FAR_M} m from a road, and that distance is "
-            "not in their travel time.", False))
+    scenario, notes = _scenario(closed, chance, slowdown, table, shut, spots.ok)
+    notes += _map_notes(
+        graph, table, people, services, groups, near_before, spots, max_facility_snap_m)
     for note, serious in notes:
         if serious:
             warnings.warn(note, stacklevel=2)
@@ -394,16 +360,87 @@ def access(
     )
 
 
-def _edge_array(values, edges: int, name: str, kind):
+def _check_types(graph, facilities, origins):
+    for value, kind, name in ((graph, Graph, "graph"), (facilities, Facilities, "facilities"),
+                              (origins, Population, "origins")):
+        if not isinstance(value, kind):
+            hint = "; pass the first item of what load_with_metadata returns" if (
+                kind is Graph and isinstance(value, tuple)) else ""
+            raise TypeError(f"{name} must be a {kind.__name__}, not {type(value).__name__}{hint}")
+
+
+def _check_contents(graph, facilities, origins):
+    if not len(facilities):
+        raise ValueError("the facility list is empty")
+    if not len(origins):
+        raise ValueError("the population list is empty")
+    if not graph.has_coordinates:
+        raise ValueError("the graph has no node coordinates, so places cannot be put on it")
+    unusable = int((~(np.asarray(graph.to_coo()[2]) >= 0)).sum())
+    if unusable:
+        raise ValueError(f"road edges with a negative or missing travel time: {unusable:,}")
+
+
+def _attach(graph, table, people, services, max_facility_snap_m, max_snap_m):
+    """Put everything on the map: ``(spots, facilities of each service, people who are on it)``.
+
+    ``spots`` lists facilities first, then people.
+    """
+    snapper = RoadSnapper(graph)
+    spots = (snapper.attach(table["lat"], table["lon"], max_facility_snap_m)
+             + snapper.attach(people["lat"], people["lon"], max_snap_m))
+    placed = spots.ok
+    kinds = table["service"].to_numpy(object)
+    groups = [np.flatnonzero((kinds == s) & placed[:len(table)]) for s in services]
+    for service, group in zip(services, groups, strict=True):
+        if not group.size:
+            raise ValueError(
+                f"no {service} is within {max_facility_snap_m:g} m of a road on this map; "
+                "check that the map and the facility list cover the same area"
+            )
+    here = np.flatnonzero(placed[len(table):])
+    if not here.size:
+        raise ValueError(f"nobody in the population list is within {max_snap_m:g} m of a road "
+                         "on this map")
+    return spots, groups, here
+
+
+def _edge_array(values, graph, name: str, normal, both_ways: bool):
+    """One value per edge, from an array of them or from the roads named by their two ends.
+
+    Roads that are not named get ``normal``.
+    """
     if values is None:
         return None
-    array = np.asarray(values)
-    if array.shape != (edges,):
-        raise ValueError(
-            f"{name} must have one value per directed edge ({edges:,}), got shape {array.shape}")
-    if kind is bool:
+    both_ways = bool(both_ways)
+    if isinstance(values, Mapping):
+        named = list(values)
+        try:
+            given = np.asarray(list(values.values()))
+        except ValueError:  # values of different lengths
+            given = np.empty(0, object)
+        if given.dtype.kind not in "biuf" or given.shape != (len(named),):
+            raise ValueError(f"{name}: the value for each road must be "
+                             + ("True or False" if normal is False else "a number"))
+        array = _named_roads(graph, named, given, name, normal, both_ways)
+    else:
+        try:
+            array = np.asarray(list(values) if isinstance(values, (set, frozenset)) else values)
+        except ValueError:  # rows of different lengths
+            raise ValueError(_PAIRS.format(name)) from None
+        if normal is False and (
+                array.shape == (0,) or array.ndim == 2 and array.dtype != bool):
+            array = _named_roads(graph, array, True, name, normal, both_ways)
+    if array.shape != (graph.edge_count,):
+        hint = ('; to name roads by their ends, give a list of pairs, such as closed=[(10, 12)]'
+                if normal is False else
+                f"; to name roads by their ends, give a dict, such as {name}={{(10, 12): "
+                f"{0.5 if normal == 0 else 2}}}")
+        raise ValueError(f"{name} must have one value per directed edge ({graph.edge_count:,}), "
+                         f"got shape {array.shape}{hint}")
+    if normal is False:
         if array.dtype != bool:
-            raise ValueError(f"{name} must be True/False per edge, got {array.dtype}")
+            raise ValueError(f"{name} must be True/False for each road, not numbers")
         return array
     array = array.astype(float)
     if np.isnan(array).any():
@@ -411,6 +448,41 @@ def _edge_array(values, edges: int, name: str, kind):
     if name == "edge_probabilities" and not ((array >= 0) & (array <= 1)).all():
         raise ValueError("edge_probabilities must be between 0 and 1")
     return array
+
+
+def _named_roads(graph, pairs, given, name, normal, both_ways):
+    """One value per edge, where ``pairs`` lists roads by their two ends and ``given`` has theirs."""
+    out = np.full(graph.edge_count, normal)
+    if not len(pairs):
+        return out
+    try:
+        pairs = np.asarray(pairs)
+    except ValueError:  # pairs of different lengths
+        raise ValueError(_PAIRS.format(name)) from None
+    if pairs.ndim != 2 or pairs.shape[1] != 2 or pairs.dtype.kind not in "iu":
+        raise ValueError(_PAIRS.format(name))
+    pairs = pairs.astype(np.int64)
+    n = graph.node_count
+    off = pairs[((pairs < 0) | (pairs >= n)).any(axis=1)]
+    source, target, _ = (np.asarray(v, np.int64) for v in graph.to_coo())
+    keys = source * n + target
+    ahead, back = pairs[:, 0] * n + pairs[:, 1], pairs[:, 1] * n + pairs[:, 0]
+    found = np.isin(ahead, keys) | (both_ways & np.isin(back, keys))
+    missing = off if len(off) else pairs[~found]
+    if len(missing):
+        shown = ", ".join(f"({a}, {b})" for a, b in missing[:5].tolist())
+        more = f" and {len(missing) - 5:,} more" if len(missing) > 5 else ""
+        raise ValueError(f"{name}: no road on this map joins {shown}{more}")
+    given = np.broadcast_to(given, len(pairs))
+    if given.dtype.kind != "b" or normal is not False:
+        out = out.astype(float)
+    # A direction that is named keeps its own value; the other one copies it.
+    for wanted in ([back, ahead] if both_ways else [ahead]):
+        order = np.argsort(wanted, kind="stable")
+        spot = np.minimum(np.searchsorted(wanted[order], keys), len(order) - 1)
+        hit = wanted[order][spot] == keys
+        out[hit] = given[order][spot[hit]]
+    return out
 
 
 def _plain(service: str) -> str:
@@ -464,6 +536,23 @@ def _labels(table, rows, most: int = 5) -> list[str]:
     chosen = table.loc[rows, ["name", "id"]]
     labels = chosen["name"].fillna(chosen["id"]).astype(str).tolist()
     return labels if len(labels) <= most else [*labels[:most], f"{len(labels) - most:,} more"]
+
+
+def _map_notes(graph, table, people, services, groups, nearest, spots, max_facility_snap_m):
+    """Notes on how well the map, the facilities and the people fit together."""
+    notes = _unit_notes(graph) + _service_name_notes(services)
+    notes += _map_edge_notes(graph, table, people, services, groups, nearest, max_facility_snap_m)
+    adrift = int((spots.distance_m[:len(table)] > _FAR_M).sum())
+    if adrift:
+        notes.append((
+            f"facilities placed more than {_FAR_M} m from a road: {adrift:,}. That distance is not "
+            "in the travel time; snap_m in facility_frame() says how far.", False))
+    far = people["population"].to_numpy(float)[spots.distance_m[len(table):] > _FAR_M].sum()
+    if far:
+        notes.append((
+            f"{far:,.0f} people are placed more than {_FAR_M} m from a road, and that distance is "
+            "not in their travel time.", False))
+    return notes
 
 
 def _unit_notes(graph):
@@ -539,8 +628,8 @@ def _map_edge_notes(graph, table, people, services, groups, nearest, max_snap_m)
             if unsure:
                 notes.append((
                     f"{unsure:,.0f} people live closer to the edge of the map than to their nearest "
-                    f"{service}, and the list has none just beyond it, so a closer one could be "
-                    "missing.",
+                    f"{service}. If there could be a closer one outside, use a larger map and "
+                    "list. If the map shows every road there is, this does not matter.",
                     False))
     return notes
 

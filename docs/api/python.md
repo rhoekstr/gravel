@@ -56,6 +56,7 @@ Three flags say what a build includes. `gravel.HAS_OSM` and `gravel.HAS_OPENMP` 
 .. autofunction:: dijkstra
 .. autofunction:: dijkstra_pair
 .. autofunction:: reconstruct_path
+.. autofunction:: removal_distances
 .. autoclass:: LandmarkData
     :members:
 .. autofunction:: precompute_landmarks

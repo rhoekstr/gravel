@@ -164,6 +164,7 @@ def test_the_road_ranking_example_agrees_with_closing_each_road(capsys):
     runpy.run_path(str(name), run_name="__main__")
     out = capsys.readouterr().out
     assert "2-4       10     3 junctions stranded" in out and "Checked" in out
+    assert out.split("By people")[1].split("\n")[2] == "4-5    1,150 people cut off"
 
 
 def test_a_place_at_a_junction_needs_every_road_there_closed(town):
@@ -184,6 +185,7 @@ def test_the_guide_runs(offline):
     assert out["found"].matches["medicare_id"].tolist() == ["340002"]
     assert out["emergency_rooms"].services == ("emergency_department",)
     assert len(out["worst"]) == 6 and out["bridges_flood"].runs == 200
+    assert out["ranking"].roads == 7 and out["roads"]["name"].isin(["Main Street", ""]).all()
     assert out["closed"].sum() == 2 and set(out["slowdown"]) == {1.2, 1.5}
     # The only flooded road is a bridge, so it closes in the second run of the guide and not the first.
     assert not (out["chance"] > 0).any()
@@ -200,4 +202,5 @@ def test_the_reference_samples_run(offline, town):
     edges = town.road_map().edge_count
     out = _run(code, chance_of_closing=np.full(edges, 0.1), times_longer=np.full(edges, 2.0))
     assert out["result"].runs == 200
+    assert out["roads"]["cut_off"].max() > 0
     assert len(out["emergency_rooms"]) == 1

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)  # 3.24: FetchContent FIND_PACKAGE_ARGS
-project(Gravel VERSION 5.1.0 LANGUAGES CXX)
+project(Gravel VERSION 5.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -92,6 +92,7 @@ add_library(gravel-core
     src/core/priority_queue.cpp
     src/core/four_heap.cpp
     src/core/dijkstra.cpp
+    src/core/removal_distances.cpp
     src/core/lca.cpp
     src/core/geo_math.cpp
     src/core/edge_labels.cpp

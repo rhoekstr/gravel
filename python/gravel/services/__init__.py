@@ -14,6 +14,8 @@
     )
     print(result.summary())
 
+``rank_roads`` takes the same graph and lists, and says which single road matters most to them.
+
 A consumer layer built on Gravel's public API; nothing else in Gravel depends on it. It works for
 any road graph and any list of facilities.
 
@@ -37,5 +39,8 @@ from __future__ import annotations
 from ._access import AccessResult, access
 from ._facilities import Facilities, combine
 from ._population import Population
+from ._ranking import RoadRanking, rank_roads
 
-__all__ = ["AccessResult", "Facilities", "Population", "access", "combine"]
+__all__ = [
+    "AccessResult", "Facilities", "Population", "RoadRanking", "access", "combine", "rank_roads",
+]

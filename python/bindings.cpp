@@ -47,6 +47,7 @@
 #include "gravel/analysis/progressive_fragility.h"
 #include "gravel/core/edge_sampler.h"
 #include "gravel/core/incremental_sssp.h"
+#include "gravel/core/removal_distances.h"
 #include "gravel/geo/region_assignment.h"
 #include "gravel/geo/geojson_loader.h"
 #include "gravel/geo/boundary_nodes.h"
@@ -420,6 +421,34 @@ PYBIND11_MODULE(_gravel, m) {
        "(INF if unreachable) and predecessors (shortest-path tree; INVALID_NODE at the source "
        "and at unreachable nodes), both indexed by node id.",
        py::call_guard<py::gil_scoped_release>());
+    m.def("removal_distances", [](const ArrayGraph& g, NodeID source,
+                                   const py::array_t<int64_t, py::array::c_style |
+                                                                py::array::forcecast>& edge_group,
+                                   const std::vector<NodeID>& targets) {
+        if (edge_group.ndim() != 1)
+            throw std::invalid_argument("edge_group must be one-dimensional");
+        std::vector<uint32_t> groups(edge_group.size());
+        const int64_t* given = edge_group.data();
+        for (size_t i = 0; i < groups.size(); ++i) {
+            if (given[i] >= static_cast<int64_t>(NO_GROUP))
+                throw std::invalid_argument("edge_group numbers must be below 4294967295");
+            groups[i] = given[i] < 0 ? NO_GROUP : static_cast<uint32_t>(given[i]);
+        }
+        RemovalDistances r;
+        {
+            py::gil_scoped_release release;
+            r = removal_distances(g, source, groups, targets);
+        }
+        const auto n = static_cast<py::ssize_t>(r.group.size());
+        return py::make_tuple(py::array_t<uint32_t>(n, r.group.data()),
+                              py::array_t<uint32_t>(n, r.target.data()),
+                              py::array_t<Weight>(n, r.distance.data()));
+    }, py::arg("graph"), py::arg("source"), py::arg("edge_group"), py::arg("targets"),
+       "Shortest distances from source to targets with each group of edges removed, one group at a "
+       "time. edge_group has one number per edge in Graph.to_coo() order; edges with a negative number "
+       "are never removed. Returns (group, target index, distance) arrays with an entry for every "
+       "target whose shortest path used the group; every other distance is unchanged. The distance is "
+       "INF if the target is cut off.");
     m.def("reconstruct_path", [](const DijkstraResult& r, NodeID src, NodeID tgt) {
         return reconstruct_path(r, src, tgt);
     }, py::arg("result"), py::arg("source"), py::arg("target"),
@@ -533,8 +562,12 @@ PYBIND11_MODULE(_gravel, m) {
         return edge_fragility(ch, idx, graph, config);
     }, py::arg("ch"), py::arg("shortcut_index"), py::arg("graph"),
        py::arg("config") = EdgeFragilityConfig{},
-       "Per-edge fragility over the whole graph: path-inflation ratio (INF for bridges) plus "
-       "stranded cut size, one entry per edge in CSR order (aligned with Graph.to_coo()).",
+       "What closing each road does to the network, one entry per edge in Graph.to_coo() order. All "
+       "edges between the same two nodes close together. "
+       "fragility_ratio is how many times longer the way around is, INF if there is none. "
+       "stranded_count is then how many nodes are separated from the rest: the smaller side of the "
+       "split, so a road to a single dead end scores 1 whatever is there. Every node counts the same. "
+       "To rank roads by the people who lose a service, use gravel.services.rank_roads.",
        py::call_guard<py::gil_scoped_release>());
 
     m.def("batch_fragility", [](const ContractionResult& ch, const ShortcutIndex& idx,

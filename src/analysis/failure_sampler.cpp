@@ -61,6 +61,15 @@ std::vector<EdgeID> match_twins(const std::vector<NodeID>& sources,
         }
         match([&](EdgeID e) { return std::pair(weights[e], prob[e]); });
         match([&](EdgeID e) { return weights[e]; });
+        // The directions take different times. Equal probabilities next, then whatever is left.
+        const auto sort_by = [&](auto key) {
+            const auto less = [&](EdgeID a, EdgeID b) { return key(a) < key(b); };
+            std::sort(forward.begin(), forward.end(), less);
+            std::sort(reverse.begin(), reverse.end(), less);
+        };
+        sort_by([&](EdgeID e) { return std::tuple(prob[e], weights[e], e); });
+        match([&](EdgeID e) { return prob[e]; });
+        sort_by([&](EdgeID e) { return std::tuple(weights[e], prob[e], e); });
         match([](EdgeID) { return 0; });
     }
     return twin;

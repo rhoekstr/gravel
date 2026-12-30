@@ -4,7 +4,9 @@
 
 Gravel supports three graph sources:
 
-### From an OSM PBF file (requires libosmium)
+### From an OSM PBF file
+
+Included when you install with `pip`. Only a build from source needs libosmium.
 
 ```python
 import gravel
