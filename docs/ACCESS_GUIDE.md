@@ -24,8 +24,7 @@ people = us.population(area)
 print(places.summary())
 ```
 
-**Make the map bigger than the place you care about.** The nearest hospital is often in the next county, and a map that stops at
-the county line would report people as cut off who simply drive next door. Gravel warns you when it can tell.
+**Make the map bigger than the place you care about,** because the nearest hospital is often in the next county.
 
 `us.facilities` also has `ambulance`, `police` and `school`. For anything else, bring your own list:
 
@@ -38,12 +37,10 @@ places = services.Facilities.from_csv(
 
 ## 2. Check the list
 
-Every location carries a source and a date, and rows without them are set aside in `places.rejected`, never guessed at.
+Every location carries a source and a date. Rows without them are set aside in `places.rejected`.
 
-Some locations are out of date. When we looked up 108 USGS records in western North Carolina, 10 were wrong. For totals and
-patterns across an area that matters less than it sounds: correcting every hospital in our eight-county example moved average
-travel time by 0.1 minutes and the share of people cut off in a flood from 52% to 48%. It matters most where one hospital serves
-a whole valley, so look up those, and fix them in the open:
+USGS records suit totals and patterns across an area: correcting every hospital in our eight-county example moved the share of
+people cut off in a flood from 52% to 48%. Where one hospital serves a whole valley, look it up, and correct it if it has moved:
 
 ```python
 places = us.facilities(area, services=["hospital", "fire_station"])
@@ -128,12 +125,11 @@ bridges = osm.elevated_edges(tags)
 chance = nfhl.edge_probabilities(graph, zones, elevated=bridges)      # the water passes under bridges
 ```
 
-**The zones must cover the whole road map.** A road outside the area you fetched never closes, and nothing can tell you that you
-stopped too soon. For an area this size, save the tiles as you go;
+**Fetch zones for the whole road map,** since roads outside them stay open. For an area this size, save the tiles as you go;
 [`western_nc.py`](https://github.com/rhoekstr/gravel/blob/main/examples/python/western_nc.py) shows how.
 
-This assumes **every mapped zone floods at once**, with illustrative chances that you can change. It tells you who depends on
-roads in flood zones, not how likely a flood is.
+This shows who depends on roads in flood zones, with **every mapped zone flooding at once**. The chances are Gravel's defaults, and
+you can change them.
 
 ## 4. Run it
 
@@ -249,20 +245,17 @@ order. On a real map, set one road's pieces to 0 instead: `np.where(names == "Ma
 `people` leaves out anyone who has no route even with every road open, since no road you keep open can help them. To count them too,
 add the population of the hospital rows that `to_frame()` marks `already unreachable` or `off the map`.
 
-## 8. Read it carefully
+## 8. Read the results
 
-- **"Listed" is not "open".** Nothing here knows whether a hospital is operating or has room. Unless you ask for emergency
-  departments only (step 2), the list also includes hospitals without one.
-- **Travel times are assumed speeds by type of road**, with no traffic, no dispatch time and nobody out on another call.
-- **People are 2020 Census counts at one point per block group**, roughly 1,000 to 1,500 people. If the road at that point
-  closes, all of them count as cut off. Trust totals more than any single place.
-- **An average can hide all or nothing.** If one bridge might close, the average number cut off may never happen in any run. The
-  summary says how often anyone is cut off, and how many people that is.
-- **Read minutes added next to people cut off.** Closing more roads can lower the average delay, by removing the longest trips.
-- **Try a second seed before quoting a number.** On large maps a handful of closures can swing the result. If two seeds
-  disagree, raise `runs`.
-- **Different roads close independently.** Real floods close neighboring roads together. Step 3 says what counts as one road.
-- **People at the same junction as a hospital are already there.** They count as cut off only if the hospital itself closes.
+- **Services** are the places on your list, open or not.
+- **Travel times** use the average speed for each type of road.
+- **People** are 2020 Census counts at one point per block group, roughly 1,000 to 1,500 people who are cut off together. Totals
+  are more reliable than any single point.
+- **Closures** are independent: each road closes on its own chance. Step 3 says what counts as one road.
+- **People cut off** is an average over all runs. The summary also says how often anyone is cut off, and how many people that is.
+- **Minutes added** counts people who still have a route, so read it next to people cut off.
+- **Before you quote a number,** try a second seed, and raise `runs` if the two disagree.
+- **People at the same junction as a hospital** are already there, and count as cut off only if it closes.
 
 ## Worked examples
 
