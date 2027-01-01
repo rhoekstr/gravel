@@ -31,6 +31,13 @@ jobs:
         env:
           CIBW_BUILD_VERBOSITY: 1
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the packages
+        run: python scripts/check_package.py wheelhouse
+
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}
@@ -51,6 +58,9 @@ jobs:
         run: |
           pip install build
           python -m build --sdist
+
+      - name: Check the package
+        run: python scripts/check_package.py dist
 
       - uses: actions/upload-artifact@v4
         with:
