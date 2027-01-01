@@ -346,9 +346,9 @@ If you use Gravel in academic work, please cite:
 @software{gravel2026,
   author = {Hoekstra, Robert},
   title = {Gravel: Fast Road Network Fragility Analysis},
-  year = {2026},
+  year = {2027},
   url = {https://github.com/rhoekstr/gravel},
-  version = {5.3.1}
+  version = {5.3.2}
 }
 ```
 

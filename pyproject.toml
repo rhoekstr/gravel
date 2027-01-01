@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "gravel-fragility"
-version = "5.3.1"
+version = "5.3.2"
 description = "Python and C++ library for road network fragility and resilience: who loses hospital access, emergency services and other critical facilities when roads flood or close, which roads matter most, and how much longer every trip gets. Network analysis on OpenStreetMap or your own graph."
 readme = "README.md"
 requires-python = ">=3.10"

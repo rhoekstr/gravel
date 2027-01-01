@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [5.3.2] — 2027-01-01
+
+Results stay the same.
+
 ### Fixed
 - **Smaller downloads.** Each package on PyPI holds one compiled file, for its own Python version, and only Gravel's own folders.
 
