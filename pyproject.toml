@@ -114,6 +114,8 @@ Changelog = "https://github.com/rhoekstr/gravel/blob/main/CHANGELOG.md"
 
 [tool.scikit-build]
 wheel.packages = ["python/gravel"]
+# Package only Gravel's own files, not the headers its dependencies install.
+install.components = ["python"]
 build-dir = "build/{wheel_tag}"
 cmake.build-type = "Release"
 build.verbose = false

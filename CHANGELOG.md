@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+- **Smaller downloads.** Each package on PyPI holds one compiled file, for its own Python version, and only Gravel's own folders.
+
+### Added
+- `scripts/check_package.py` checks every package for leftovers and duplicates before it is published.
+
 ## [5.3.1] — 2026-12-30
 
 Results for large road maps stay the same. They can change where the largest connected piece of the map has fewer than 10,000 points.
